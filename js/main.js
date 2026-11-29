@@ -102,6 +102,7 @@ async function saveSettings() {
   await apiPost({ action: "save_settings", cashBase: newBase });
   await loadData();
 }
+
 // Открытие модального окна настройки недельного шаблона смен (Пн–Вс)
 function openTemplateModal() {
   if (!APP_DATA) return;
@@ -159,8 +160,9 @@ async function saveTemplate() {
   await apiPost({ action: "save_template", rows });
   await loadData();
 }
+let IS_FIRST_RENDER = true;
 
-// Главная функция отрисовки всего интерфейса после получения данных с сервера
+// Главная функция отрисовки всего интерфейса после получения данных с сервера (с сохранением открытого экрана при автообновлении)
 function renderApp(data) {
   const { user, perms } = data;
   document.getElementById("user-info").textContent = `${user.name}`;
@@ -177,23 +179,84 @@ function renderApp(data) {
     document
       .getElementById("fin-switcher")
       .classList.toggle("hidden", !(showCash && showSal));
+
     if (showCash) {
-      switchFinMode("cash");
       document
         .getElementById("cash-add-box")
         .classList.toggle("hidden", !perms.add_cash);
       renderCashStats();
-    } else {
-      switchFinMode("salary");
+      if (
+        !document
+          .getElementById("cash-dispatches-view")
+          .classList.contains("hidden")
+      ) {
+        renderDispatchesList();
+      }
+    }
+
+    if (IS_FIRST_RENDER) {
+      switchFinMode(showCash ? "cash" : "salary");
     }
   }
 
   renderSalary(data);
   renderAdmin(data);
   renderNotes();
+  if (
+    !document.getElementById("notes-archive-view").classList.contains("hidden")
+  ) {
+    renderNotesArchive();
+  }
+
+  IS_FIRST_RENDER = false;
 }
 
-// Инициализация приложения: сначала загружаем HTML-шаблоны из views/, затем ставим даты и грузим данные
+// Получение даты последнего обновления кода из GitHub (zoobeen1/Mojka_ZP) и сравнение с датой обновления скрипта Google
+async function updateAppVersionLabel() {
+  const verEl = document.getElementById("app-version");
+  if (!verEl) return;
+
+  let latestDate = null;
+
+  try {
+    if (typeof GITHUB_REPO !== "undefined" && GITHUB_REPO.includes("/")) {
+      const res = await fetch(`https://github.com{GITHUB_REPO}/commits/main`);
+      if (res.ok) {
+        const info = await res.json();
+        const ghDateStr = info?.commit?.committer?.date;
+        if (ghDateStr) latestDate = new Date(ghDateStr);
+      }
+    }
+    if (!latestDate) {
+      const headRes = await fetch("./index.html", {
+        method: "HEAD",
+        cache: "no-store",
+      });
+      const lastMod = headRes.headers.get("Last-Modified");
+      if (lastMod) latestDate = new Date(lastMod);
+    }
+  } catch (e) {}
+
+  if (APP_DATA?.scriptUpdated) {
+    const srvDate = new Date(APP_DATA.scriptUpdated);
+    if (!isNaN(srvDate) && (!latestDate || srvDate > latestDate)) {
+      latestDate = srvDate;
+    }
+  }
+
+  if (latestDate && !isNaN(latestDate)) {
+    const dd = String(latestDate.getDate()).padStart(2, "0");
+    const mm = String(latestDate.getMonth() + 1).padStart(2, "0");
+    const yyyy = latestDate.getFullYear();
+    const hh = String(latestDate.getHours()).padStart(2, "0");
+    const min = String(latestDate.getMinutes()).padStart(2, "0");
+    verEl.textContent = `Автомойка · версия от ${dd}.${mm}.${yyyy} ${hh}:${min}`;
+  } else {
+    verEl.textContent = "Автомойка";
+  }
+}
+
+// Инициализация приложения: сначала загружаем HTML-шаблоны из views/, затем ставим даты, грузим данные и запускаем автообновление
 async function initApp() {
   await loadViews();
   const today = getLocalToday();
@@ -202,6 +265,8 @@ async function initApp() {
   document.getElementById("exp-date").value = today;
   document.getElementById("note-date").value = today;
   await loadData();
+  updateAppVersionLabel();
+  startAutoSync();
 }
 
 initApp();
