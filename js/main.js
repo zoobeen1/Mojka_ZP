@@ -211,32 +211,40 @@ function renderApp(data) {
   IS_FIRST_RENDER = false;
 }
 
-// Получение даты последнего обновления кода из GitHub (zoobeen1/Mojka_ZP) и сравнение с датой обновления скрипта Google
+// Получение даты последнего обновления кода из GitHub (zoobeen1/Mojka_ZP) или заголовка сервера
 async function updateAppVersionLabel() {
   const verEl = document.getElementById("app-version");
   if (!verEl) return;
 
   let latestDate = null;
 
+  // 1. Пробуем получить дату последнего коммита с GitHub (независимо от имени ветки main/master)
   try {
     if (typeof GITHUB_REPO !== "undefined" && GITHUB_REPO.includes("/")) {
-      const res = await fetch(`https://github.com{GITHUB_REPO}/commits/main`);
+      const res = await fetch(
+        `https://github.com{GITHUB_REPO}/commits?per_page=1`
+      );
       if (res.ok) {
-        const info = await res.json();
-        const ghDateStr = info?.commit?.committer?.date;
+        const list = await res.json();
+        const ghDateStr = list?.at(0)?.commit?.committer?.date;
         if (ghDateStr) latestDate = new Date(ghDateStr);
       }
     }
-    if (!latestDate) {
-      const headRes = await fetch("./index.html", {
+  } catch (e) {}
+
+  // 2. Запасной вариант (если репозиторий приватный) — заголовок Last-Modified самого файла с GitHub Pages
+  if (!latestDate || isNaN(latestDate)) {
+    try {
+      const headRes = await fetch(`./js/main.js?v=${Date.now()}`, {
         method: "HEAD",
         cache: "no-store",
       });
       const lastMod = headRes.headers.get("Last-Modified");
       if (lastMod) latestDate = new Date(lastMod);
-    }
-  } catch (e) {}
+    } catch (e) {}
+  }
 
+  // 3. Сравниваем с датой изменения скрипта Google или ревизии базы
   if (APP_DATA?.scriptUpdated) {
     const srvDate = new Date(APP_DATA.scriptUpdated);
     if (!isNaN(srvDate) && (!latestDate || srvDate > latestDate)) {
