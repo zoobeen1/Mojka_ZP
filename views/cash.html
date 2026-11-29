@@ -46,20 +46,12 @@
     </div>
 
     <div class="panel no-print">
-      <div class="u-col">
-        <button
-          class="u-btn u-btn--soft u-btn--full"
-          onclick="toggleCashSub('dispatches')"
-        >
-          📤 История отправок (с детализацией)
-        </button>
-        <button
-          class="u-btn u-btn--soft u-btn--full"
-          onclick="toggleCashSub('matrix')"
-        >
-          📊 Таблица сборов (1–5, Пыл)
-        </button>
-      </div>
+      <button
+        class="u-btn u-btn--soft u-btn--full"
+        onclick="toggleCashSub('dispatches')"
+      >
+        📤 История отправок
+      </button>
     </div>
   </div>
 
@@ -99,48 +91,6 @@
     <div class="panel print-area">
       <h3 id="disp-detail-title">Отправка</h3>
       <div id="disp-detail-box"></div>
-    </div>
-  </div>
-
-  <!-- КОМПАКТНАЯ ТАБЛИЦА СБОРОВ -->
-  <div id="cash-matrix-view" class="hidden">
-    <div class="rep-toolbar no-print">
-      <button class="u-btn u-btn--gray u-grow" onclick="toggleCashSub('main')">
-        ← Назад
-      </button>
-      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
-        🖨️ Печать
-      </button>
-    </div>
-    <div class="panel print-area">
-      <h3>Сводка сборов по боксам</h3>
-      <div id="matrix-table-box"></div>
-    </div>
-  </div>
-
-  <!-- СВОДКА ЗА КОНКРЕТНУЮ ДАТУ -->
-  <div id="cash-tx-view" class="hidden">
-    <div class="rep-toolbar no-print">
-      <button
-        class="u-btn u-btn--gray u-grow"
-        onclick="toggleCashSub('matrix')"
-      >
-        ← К таблице
-      </button>
-      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
-        🖨️ Печать
-      </button>
-    </div>
-    <div class="panel print-area">
-      <div class="u-between u-mb-md">
-        <h3 class="u-title">Сводка за дату</h3>
-        <select
-          id="tx-date-select"
-          class="u-input u-input--sm"
-          onchange="renderDateReport()"
-        ></select>
-      </div>
-      <div id="date-report-box"></div>
     </div>
   </div>
 </div>

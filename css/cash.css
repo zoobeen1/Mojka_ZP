@@ -1,4 +1,4 @@
-/* Модуль: Касса, отправки и матрица сборов */
+/* Модуль: Касса и история отправок */
 .seg-bar {
   display: flex;
   background: #e2e8f0;
@@ -44,38 +44,4 @@
   margin-top: 8px;
   font-size: 13px;
   color: #475569;
-}
-
-.rep-table.matrix-table {
-  font-size: 12px;
-  text-align: center;
-}
-.rep-table.matrix-table th:first-child,
-.rep-table.matrix-table td:first-child {
-  text-align: left;
-}
-.matrix-month td {
-  background: #eff6ff;
-  color: #1e3a8a;
-  font-weight: 800;
-  padding: 8px 6px;
-  font-size: 13px;
-}
-.matrix-day {
-  cursor: pointer;
-}
-.matrix-date-link {
-  color: var(--primary);
-  text-decoration: underline;
-}
-.matrix-subtot td {
-  background: #f1f5f9;
-  font-weight: 800;
-  color: var(--text);
-}
-.matrix-grandtot td {
-  background: #dcfce7;
-  font-weight: 800;
-  color: #14532d;
-  border-top: 2px solid #94a3b8;
 }
