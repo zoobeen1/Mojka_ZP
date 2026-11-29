@@ -26,7 +26,7 @@ function getCurrentCashBase() {
   return Number(APP_DATA?.cashBase) || CASH_BASE || 4500;
 }
 
-// Открытие модального окна с таблицей покупюрного сбора по боксам
+// Открытие модального окна с таблицей покупюрного сбора по боксам (купюры считаются только на экране)
 function openCashModal() {
   document.getElementById("cash-date").value = getLocalToday();
   const tbl = document.getElementById("cash-calc-table");
@@ -83,28 +83,36 @@ function recalcCashModal() {
   document.getElementById("ctotal-bills").textContent = grandBills;
 }
 
-// Отправка данных покупюрного сбора с боксов в лист Сборы
+// Отправка только итоговых сумм по 6 постам одной строкой в лист Сборы (без сохранения купюр)
 async function submitCashModal() {
   const date = document.getElementById("cash-date").value;
-  const rows = [];
-  let hasAny = false;
-
-  CASH_BOXES.forEach((box, rIdx) => {
-    const item = { box, sum: 0 };
+  const sums = CASH_BOXES.map((_, rIdx) => {
+    let rowSum = 0;
     DENOMS.forEach((d) => {
       const cnt = Number(document.getElementById(`c-${rIdx}-${d}`).value) || 0;
-      item[`b${d}`] = cnt;
-      item.sum += cnt * d;
+      rowSum += cnt * d;
     });
-    if (item.sum > 0) hasAny = true;
-    rows.push(item);
+    return rowSum;
   });
 
-  if (!hasAny)
+  const total = sums.reduce((acc, v) => acc + v, 0);
+  if (total <= 0)
     return alert("Введите количество купюр хотя бы для одного бокса");
+
+  const payload = {
+    action: "add_cash",
+    date,
+    b1: sums.at(0) || 0,
+    b2: sums.at(1) || 0,
+    b3: sums.at(2) || 0,
+    b4: sums.at(3) || 0,
+    b5: sums.at(4) || 0,
+    pil: sums.at(5) || 0,
+  };
+
   document.getElementById("loader").style.display = "block";
   closeCashModal();
-  await apiPost({ action: "add_cash", date, rows });
+  await apiPost(payload);
   await loadData();
 }
 
@@ -192,15 +200,25 @@ function renderCashStats() {
   const empMap = {};
   (APP_DATA.employees || []).forEach((e) => (empMap[e.id] = e.name));
 
-  const boxSums = {};
-  CASH_BOXES.forEach((b) => (boxSums[b] = 0));
+  const boxSums = {
+    "Бокс 1": 0,
+    "Бокс 2": 0,
+    "Бокс 3": 0,
+    "Бокс 4": 0,
+    "Бокс 5": 0,
+    Пилосос: 0,
+  };
   let totalBoxes = 0;
 
   (APP_DATA.cash || []).forEach((c) => {
     if (!matchPeriod(c, period, todayStr, mon, monthPrefix)) return;
-    if (boxSums[c.box] !== undefined) boxSums[c.box] += c.sum;
-    else boxSums[c.box] = (boxSums[c.box] || 0) + c.sum;
-    totalBoxes += c.sum;
+    boxSums["Бокс 1"] += Number(c.b1) || 0;
+    boxSums["Бокс 2"] += Number(c.b2) || 0;
+    boxSums["Бокс 3"] += Number(c.b3) || 0;
+    boxSums["Бокс 4"] += Number(c.b4) || 0;
+    boxSums["Бокс 5"] += Number(c.b5) || 0;
+    boxSums["Пилосос"] += Number(c.pil) || 0;
+    totalBoxes += Number(c.sum) || 0;
   });
 
   const termItems = (APP_DATA.terminal || []).filter((t) =>
@@ -429,15 +447,25 @@ function openDispatchDetail(dispId) {
   const empMap = {};
   (APP_DATA.employees || []).forEach((e) => (empMap[e.id] = e.name));
 
-  const boxSums = {};
-  CASH_BOXES.forEach((b) => (boxSums[b] = 0));
+  const boxSums = {
+    "Бокс 1": 0,
+    "Бокс 2": 0,
+    "Бокс 3": 0,
+    "Бокс 4": 0,
+    "Бокс 5": 0,
+    Пилосос: 0,
+  };
   let totalBoxes = 0;
 
   (APP_DATA.cash || []).forEach((c) => {
     if (String(c.status).trim() === targetId) {
-      if (boxSums[c.box] !== undefined) boxSums[c.box] += c.sum;
-      else boxSums[c.box] = (boxSums[c.box] || 0) + c.sum;
-      totalBoxes += c.sum;
+      boxSums["Бокс 1"] += Number(c.b1) || 0;
+      boxSums["Бокс 2"] += Number(c.b2) || 0;
+      boxSums["Бокс 3"] += Number(c.b3) || 0;
+      boxSums["Бокс 4"] += Number(c.b4) || 0;
+      boxSums["Бокс 5"] += Number(c.b5) || 0;
+      boxSums["Пилосос"] += Number(c.pil) || 0;
+      totalBoxes += Number(c.sum) || 0;
     }
   });
 
@@ -532,6 +560,7 @@ function openDispatchDetail(dispId) {
   document.getElementById("disp-detail-box").innerHTML = html;
   toggleCashSub("dispatch-detail");
 }
+
 // Переход из сводной таблицы сборов в детальный отчёт за выбранный день по клику на строку
 function openDateFromMatrix(isoDate) {
   toggleCashSub("date");
@@ -561,19 +590,17 @@ function renderMatrixTable() {
   );
   const byDate = {};
 
-  const ensureDate = (d) => {
-    if (!byDate[d]) byDate[d] = { b1: 0, b2: 0, b3: 0, b4: 0, b5: 0, pil: 0 };
-  };
-
   (APP_DATA.cash || []).forEach((c) => {
     if (c.pending) return;
-    ensureDate(c.date);
-    if (c.box === "Бокс 1") byDate[c.date].b1 += c.sum;
-    else if (c.box === "Бокс 2") byDate[c.date].b2 += c.sum;
-    else if (c.box === "Бокс 3") byDate[c.date].b3 += c.sum;
-    else if (c.box === "Бокс 4") byDate[c.date].b4 += c.sum;
-    else if (c.box === "Бокс 5") byDate[c.date].b5 += c.sum;
-    else if (c.box === "Пилосос") byDate[c.date].pil += c.sum;
+    if (!byDate[c.date]) {
+      byDate[c.date] = { b1: 0, b2: 0, b3: 0, b4: 0, b5: 0, pil: 0 };
+    }
+    byDate[c.date].b1 += Number(c.b1) || 0;
+    byDate[c.date].b2 += Number(c.b2) || 0;
+    byDate[c.date].b3 += Number(c.b3) || 0;
+    byDate[c.date].b4 += Number(c.b4) || 0;
+    byDate[c.date].b5 += Number(c.b5) || 0;
+    byDate[c.date].pil += Number(c.pil) || 0;
   });
 
   const dates = Object.keys(byDate).sort().reverse();
@@ -723,7 +750,6 @@ function initDateReport() {
     .join("");
   renderDateReport();
 }
-
 // Отрисовка сводного отчёта по боксам и всем расходам (включая терминал и З/П) за выбранную дату
 function renderDateReport() {
   const targetDate = document.getElementById("tx-date-select").value;
@@ -732,15 +758,25 @@ function renderDateReport() {
   const empMap = {};
   (APP_DATA.employees || []).forEach((e) => (empMap[e.id] = e.name));
 
-  const boxSums = {};
-  CASH_BOXES.forEach((b) => (boxSums[b] = 0));
+  const boxSums = {
+    "Бокс 1": 0,
+    "Бокс 2": 0,
+    "Бокс 3": 0,
+    "Бокс 4": 0,
+    "Бокс 5": 0,
+    Пилосос: 0,
+  };
   let totalBoxes = 0;
 
   (APP_DATA.cash || []).forEach((c) => {
     if (!c.pending && c.date === targetDate) {
-      if (boxSums[c.box] !== undefined) boxSums[c.box] += c.sum;
-      else boxSums[c.box] = (boxSums[c.box] || 0) + c.sum;
-      totalBoxes += c.sum;
+      boxSums["Бокс 1"] += Number(c.b1) || 0;
+      boxSums["Бокс 2"] += Number(c.b2) || 0;
+      boxSums["Бокс 3"] += Number(c.b3) || 0;
+      boxSums["Бокс 4"] += Number(c.b4) || 0;
+      boxSums["Бокс 5"] += Number(c.b5) || 0;
+      boxSums["Пилосос"] += Number(c.pil) || 0;
+      totalBoxes += Number(c.sum) || 0;
     }
   });
 
