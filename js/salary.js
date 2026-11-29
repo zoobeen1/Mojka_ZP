@@ -7,6 +7,19 @@ function showFinSub(sub) {
   if (sub === "monthly") initDynamicMonthly();
 }
 
+// Получение ISO-даты понедельника текущей недели (YYYY-MM-DD)
+function getCurrentMondayIso() {
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const dow = now.getDay() === 0 ? 7 : now.getDay();
+  const mon = new Date(now);
+  mon.setDate(now.getDate() - (dow - 1));
+  const y = mon.getFullYear();
+  const m = String(mon.getMonth() + 1).padStart(2, "0");
+  const d = String(mon.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 // Преобразование любой даты ("2026-11-16", "19.11" или длинного "Mon Nov 16 2026...") в короткий вид "16.11"
 function formatShortCellDate(rawVal) {
   const str = String(rawVal || "").trim();
@@ -29,12 +42,20 @@ function formatShortCellDate(rawVal) {
   return str;
 }
 
-// Построение лаконичной таблицы закрытых недель из листа Сводка (без долгов и длинных дат)
+// Построение лаконичной таблицы закрытых недель из листа Сводка (отсекая будущие недели)
 function buildWeeklyTable(items, empMap) {
-  if (!items || !items.length) {
-    return "<div style='color:#64748b;font-size:14px;'>Пока нет закрытых недель</div>";
+  const curMonIso = getCurrentMondayIso();
+  const validItems = (items || []).filter((r) => {
+    const wf = String(r.weekFrom || "").trim();
+    if (wf.length === 10 && wf > curMonIso) return false;
+    return true;
+  });
+
+  if (!validItems.length) {
+    return '<div class="u-muted txt-sm">Пока нет закрытых недель</div>';
   }
-  const rowsHtml = items
+
+  const rowsHtml = validItems
     .slice()
     .reverse()
     .map(
@@ -67,6 +88,7 @@ function buildWeeklyTable(items, empMap) {
     </div>
   `;
 }
+
 // Заполнение выпадающего списка доступных месяцев из фактических смен и выплат
 function initDynamicMonthly() {
   if (!APP_DATA) return;
@@ -98,7 +120,7 @@ function initDynamicMonthly() {
   if (!sortedYm.length) {
     sel.innerHTML = `<option value="">Нет данных</option>`;
     document.getElementById("monthly-list").innerHTML =
-      "<div style='color:#64748b;font-size:14px;'>Пока нет отработанных смен</div>";
+      '<div class="u-muted txt-sm">Пока нет отработанных смен</div>';
     return;
   }
 
@@ -242,7 +264,7 @@ async function addPayment() {
     if (!ok) return;
   }
 
-  const btn = document.querySelector("#payment-card .btn-primary");
+  const btn = document.querySelector("#payment-card button");
   if (btn) btn.disabled = true;
   document.getElementById("loader").style.display = "block";
 
