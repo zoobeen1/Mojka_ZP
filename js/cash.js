@@ -20,6 +20,7 @@ function getCurrentCashBase() {
 
 // Открытие модального окна с таблицей покупюрного сбора по боксам (купюры считаются только на экране)
 function openCashModal() {
+  checkAppCodeUpdate();
   document.getElementById("cash-date").value = getLocalToday();
   const tbl = document.getElementById("cash-calc-table");
   let headHtml = `<thead><tr><th>Бокс</th>${DENOMS.map(
@@ -110,6 +111,7 @@ async function submitCashModal() {
 
 // Открытие модального окна для записи чека терминала или расхода из кассы
 function openExpModal() {
+  checkAppCodeUpdate();
   document.getElementById("exp-date").value = getLocalToday();
   document.getElementById("exp-amount").value = "";
   document.getElementById("exp-note").value = "";

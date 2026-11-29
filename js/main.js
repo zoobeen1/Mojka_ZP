@@ -1,5 +1,6 @@
 // Переключение основных вкладок в нижней навигации (График, Финансы, Заметки, Журнал, Права)
 function switchTab(tabId, title, btn) {
+  checkAppCodeUpdate();
   document
     .querySelectorAll(".tab-view")
     .forEach((el) => el.classList.add("hidden"));
@@ -20,6 +21,7 @@ function switchTab(tabId, title, btn) {
 
 // Переключение между разделами "Касса и боксы" и "З/П" внутри вкладки Финансы
 function switchFinMode(mode) {
+  checkAppCodeUpdate();
   document
     .getElementById("mode-cash")
     .classList.toggle("hidden", mode !== "cash");
@@ -106,6 +108,7 @@ async function saveSettings() {
 // Открытие модального окна настройки недельного шаблона смен (Пн–Вс)
 function openTemplateModal() {
   if (!APP_DATA) return;
+  checkAppCodeUpdate();
   const DAYS_NAMES = Array.of("", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс");
   const tplList = APP_DATA.template || [];
   const emps = APP_DATA.employees || [];
@@ -218,7 +221,6 @@ async function updateAppVersionLabel() {
 
   let latestDate = null;
 
-  // 1. Пробуем получить дату последнего коммита с GitHub (независимо от имени ветки main/master)
   try {
     if (typeof GITHUB_REPO !== "undefined" && GITHUB_REPO.includes("/")) {
       const res = await fetch(
@@ -232,7 +234,6 @@ async function updateAppVersionLabel() {
     }
   } catch (e) {}
 
-  // 2. Запасной вариант (если репозиторий приватный) — заголовок Last-Modified самого файла с GitHub Pages
   if (!latestDate || isNaN(latestDate)) {
     try {
       const headRes = await fetch(`./js/main.js?v=${Date.now()}`, {
@@ -244,7 +245,6 @@ async function updateAppVersionLabel() {
     } catch (e) {}
   }
 
-  // 3. Сравниваем с датой изменения скрипта Google или ревизии базы
   if (APP_DATA?.scriptUpdated) {
     const srvDate = new Date(APP_DATA.scriptUpdated);
     if (!isNaN(srvDate) && (!latestDate || srvDate > latestDate)) {
@@ -264,9 +264,10 @@ async function updateAppVersionLabel() {
   }
 }
 
-// Инициализация приложения: сначала загружаем HTML-шаблоны из views/, затем ставим даты, грузим данные и запускаем автообновление
+// Инициализация приложения: грузим шаблоны, фиксируем тег сборки, ставим даты, грузим данные и запускаем синхронизацию
 async function initApp() {
   await loadViews();
+  await initCodeVersionTag();
   const today = getLocalToday();
   document.getElementById("pay-date").value = today;
   document.getElementById("cash-date").value = today;

@@ -4,6 +4,10 @@ let CURRENT_REV = 0;
 let SYNC_TIMER = null;
 let IS_SYNCING = false;
 
+let INITIAL_PAGE_TAG = "";
+let LAST_CODE_CHECK_TS = 0;
+const CODE_CHECK_COOLDOWN = 4 * 60 * 1000;
+
 // Форматирование YYYY-MM-DD в компактный вид "24 Ноя"
 function formatHumanDate(isoStr) {
   if (!isoStr || !String(isoStr).includes("-")) return isoStr || "";
@@ -50,7 +54,7 @@ function isUserBusy() {
   return false;
 }
 
-// Короткое уведомление в верхней плашке #loader (например, при фоновом обновлении)
+// Короткое уведомление в верхней плашке #loader
 function showToast(text, ms = 1800) {
   const loader = document.getElementById("loader");
   if (!loader) return;
@@ -60,6 +64,43 @@ function showToast(text, ms = 1800) {
     loader.style.display = "none";
     loader.textContent = "Синхронизация...";
   }, ms);
+}
+
+// Фиксация стартовой метки сборки при запуске приложения (по заголовкам ETag / Last-Modified)
+async function initCodeVersionTag() {
+  try {
+    const res = await fetch(`./index.html?v=${Date.now()}`, {
+      method: "HEAD",
+      cache: "no-store",
+    });
+    const etag = res.headers.get("ETag") || "";
+    const lastMod = res.headers.get("Last-Modified") || "";
+    INITIAL_PAGE_TAG = `${etag}|${lastMod}`;
+    LAST_CODE_CHECK_TS = Date.now();
+  } catch (e) {}
+}
+
+// Проверка обновления кода при взаимодействии пользователя (не чаще 1 раза в 4 минуты)
+async function checkAppCodeUpdate(force = false) {
+  if (!INITIAL_PAGE_TAG || INITIAL_PAGE_TAG === "|") return;
+  const now = Date.now();
+  if (!force && now - LAST_CODE_CHECK_TS < CODE_CHECK_COOLDOWN) return;
+
+  LAST_CODE_CHECK_TS = now;
+  try {
+    const res = await fetch(`./index.html?v=${now}`, {
+      method: "HEAD",
+      cache: "no-store",
+    });
+    const etag = res.headers.get("ETag") || "";
+    const lastMod = res.headers.get("Last-Modified") || "";
+    const curTag = `${etag}|${lastMod}`;
+
+    if (curTag !== "|" && curTag !== INITIAL_PAGE_TAG) {
+      showToast("✨ Вышло обновление, перезагрузка...", 2000);
+      setTimeout(() => location.reload(), 1200);
+    }
+  } catch (e) {}
 }
 
 // Загрузка актуальных данных из Google Таблицы (silent = true для незаметного автообновления)
@@ -126,12 +167,10 @@ async function checkServerUpdates() {
     if (serverRev > CURRENT_REV) {
       await loadData(true);
     }
-  } catch (e) {
-    // При кратковременном обрыве сети просто пропускаем такт пинга
-  }
+  } catch (e) {}
 }
 
-// Запуск периодической синхронизации (раз в 20 сек и при возврате на вкладку)
+// Запуск периодической синхронизации данных (раз в 20 сек и при возврате на вкладку)
 function startAutoSync() {
   if (SYNC_TIMER) clearInterval(SYNC_TIMER);
   SYNC_TIMER = setInterval(checkServerUpdates, 20000);
@@ -140,7 +179,7 @@ function startAutoSync() {
   });
 }
 
-// Отправка изменений на сервер с защитой от конфликтов и автообновлением при устаревшем экране
+// Отправка изменений на сервер с защитой от конфликтов и проверкой свежести кода после сохранения
 async function apiPost(payload) {
   payload.key = APP_KEY;
   const res = await fetch(API_URL, {
@@ -156,6 +195,7 @@ async function apiPost(payload) {
   if (data.rev) {
     CURRENT_REV = Number(data.rev);
   }
+  checkAppCodeUpdate();
   return true;
 }
 
