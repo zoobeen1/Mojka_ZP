@@ -172,7 +172,7 @@ function recalcDispatchPreview() {
   if (factInput) factInput.value = netToSend;
   if (cashRemainEl) cashRemainEl.textContent = `${cashBase - selectedComp} грн`;
 }
-// Отрисовка сводки выручки по боксам и списка чеков/выплат с галочками для гибкой компенсации
+// Отрисовка сводки выручки по боксам (с возможностью правки/удаления единственного непроведённого сбора)
 function renderCashStats() {
   if (!APP_DATA) return;
   const period = document.getElementById("cash-period").value;
@@ -192,24 +192,31 @@ function renderCashStats() {
   const empMap = {};
   (APP_DATA.employees || []).forEach((e) => (empMap[e.id] = e.name));
 
-  const boxSums = {
-    "Бокс 1": 0,
-    "Бокс 2": 0,
-    "Бокс 3": 0,
-    "Бокс 4": 0,
-    "Бокс 5": 0,
-    Пилосос: 0,
-  };
+  const pendingCashList = (APP_DATA.cash || []).filter((c) => c.pending);
+  const canEditSinglePending =
+    period === "pending" &&
+    Boolean(APP_DATA.perms.edit_cash) &&
+    pendingCashList.length === 1;
+  const singlePending = canEditSinglePending ? pendingCashList.at(0) : null;
+
+  const boxDefs = [
+    { key: "b1", label: "Бокс 1", sum: 0 },
+    { key: "b2", label: "Бокс 2", sum: 0 },
+    { key: "b3", label: "Бокс 3", sum: 0 },
+    { key: "b4", label: "Бокс 4", sum: 0 },
+    { key: "b5", label: "Бокс 5", sum: 0 },
+    { key: "pil", label: "Пылесос", sum: 0 },
+  ];
   let totalBoxes = 0;
 
   (APP_DATA.cash || []).forEach((c) => {
     if (!matchPeriod(c, period, todayStr, mon, monthPrefix)) return;
-    boxSums["Бокс 1"] += Number(c.b1) || 0;
-    boxSums["Бокс 2"] += Number(c.b2) || 0;
-    boxSums["Бокс 3"] += Number(c.b3) || 0;
-    boxSums["Бокс 4"] += Number(c.b4) || 0;
-    boxSums["Бокс 5"] += Number(c.b5) || 0;
-    boxSums["Пилосос"] += Number(c.pil) || 0;
+    boxDefs.at(0).sum += Number(c.b1) || 0;
+    boxDefs.at(1).sum += Number(c.b2) || 0;
+    boxDefs.at(2).sum += Number(c.b3) || 0;
+    boxDefs.at(3).sum += Number(c.b4) || 0;
+    boxDefs.at(4).sum += Number(c.b5) || 0;
+    boxDefs.at(5).sum += Number(c.pil) || 0;
     totalBoxes += Number(c.sum) || 0;
   });
 
@@ -229,15 +236,21 @@ function renderCashStats() {
   const totalComp = termSum + expSum + zpSum;
   const netToSend = totalBoxes - totalComp;
 
-  let boxHtml = Object.keys(boxSums)
-    .map(
-      (b) => `
-    <div class="u-item u-item--compact">
-      <span class="u-bold txt-sm">${b}</span>
-      <span class="u-bold txt-sm">${boxSums[b]} грн</span>
-    </div>
-  `
-    )
+  let boxHtml = boxDefs
+    .map((b) => {
+      const clickAttr = canEditSinglePending
+        ? `class="u-item u-item--compact u-clickable" onclick="editPendingBox(${singlePending.row}, '${b.key}', '${b.label}', ${b.sum})" title="Нажмите, чтобы изменить сумму"`
+        : `class="u-item u-item--compact"`;
+      const editHint = canEditSinglePending ? ` ✏️` : "";
+      return `
+        <div ${clickAttr}>
+          <span class="u-bold txt-sm">${b.label}</span>
+          <span class="u-bold txt-sm ${canEditSinglePending ? "u-blue" : ""}">${
+        b.sum
+      } грн${editHint}</span>
+        </div>
+      `;
+    })
     .join("");
 
   boxHtml += `
@@ -269,6 +282,18 @@ function renderCashStats() {
         <input type="text" id="disp-note" class="u-input u-mb-sm" placeholder="Примечание к отправке (необязательно)">
         <button class="u-btn u-btn--blue u-btn--full" onclick="closeCashBatch()">
           ✅ Провести отправку
+        </button>
+      </div>
+    `;
+  }
+
+  if (canEditSinglePending) {
+    boxHtml += `
+      <div class="u-mt-md no-print">
+        <button class="u-btn u-btn--red u-btn--sm u-btn--full" onclick="deletePendingCash(${
+          singlePending.row
+        }, '${singlePending.date}', ${singlePending.sum})">
+          🗑️ Удалить сбор (${formatHumanDate(singlePending.date)})
         </button>
       </div>
     `;
@@ -346,6 +371,33 @@ function renderCashStats() {
   }
 
   document.getElementById("cash-flow-summary").innerHTML = flowHtml;
+}
+
+// Быстрая правка суммы конкретного бокса в единственном непроведённом сборе по клику на строку
+async function editPendingBox(row, field, label, curVal) {
+  const input = prompt(`${label} — введите новую сумму (грн):`, String(curVal));
+  if (input === null) return;
+  const newVal = Number(input.trim());
+  if (isNaN(newVal) || newVal < 0) {
+    return alert("Введите корректное число (0 или больше)");
+  }
+  if (newVal === curVal) return;
+
+  document.getElementById("loader").style.display = "block";
+  await apiPost({ action: "edit_cash_box", row, field, label, newVal });
+  await loadData();
+}
+
+// Удаление единственного непроведённого сбора по нажатию на кнопку под сводкой
+async function deletePendingCash(row, dateStr, totalSum) {
+  const msg = `Удалить непроведённый сбор от ${formatHumanDate(
+    dateStr
+  )} на сумму ${totalSum} грн?`;
+  if (!confirm(msg)) return;
+
+  document.getElementById("loader").style.display = "block";
+  await apiPost({ action: "delete_cash", row });
+  await loadData();
 }
 
 // Проведение отправки: фиксирует фактическую сумму в лист Отправки и привязывает отмеченные галочкой расходы

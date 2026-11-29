@@ -1,5 +1,6 @@
 const API_URL =
   "https://script.google.com/macros/s/AKfycbwoiLFR1V6EYyF06lTTGbwyWSwMDQE4dqaR9eALQA9nJ_0UufdP2-53RcEhPAk5Cs79/exec";
+
 const DAYS_SHORT = [
   "",
   "Понедельник",
@@ -43,6 +44,7 @@ const PERM_LABELS = {
   add_pay: "Вносить выплаты ЗП",
   view_cash: "Видеть кассу",
   add_cash: "Вносить сбор и расходы",
+  edit_cash: "Править / удалить сбор (Ожидает)",
   add_notes: "Добавлять заметки",
   close_notes: "Закрывать заметки (Решено)",
 };

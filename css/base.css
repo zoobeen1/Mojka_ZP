@@ -622,3 +622,10 @@ body {
 .u-blue {
   color: var(--primary);
 }
+.u-btn--red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.u-clickable {
+  cursor: pointer;
+}
