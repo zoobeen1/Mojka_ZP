@@ -229,7 +229,7 @@ async function updateAppVersionLabel() {
   try {
     if (typeof GITHUB_REPO !== "undefined" && GITHUB_REPO.includes("/")) {
       const res = await fetch(
-        `https://github.com${GITHUB_REPO}/commits?per_page=1`
+        `https://github.com/${GITHUB_REPO}/commits?per_page=1`
       );
       if (res.ok) {
         const list = await res.json();
