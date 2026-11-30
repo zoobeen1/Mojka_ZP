@@ -169,7 +169,7 @@ async function saveTemplate() {
   await apiPost({ action: "save_template", rows });
   await loadData();
 }
-
+let IS_FIRST_RENDER = true;
 // Главная функция отрисовки всего интерфейса после получения данных с сервера (с сохранением открытого экрана при автообновлении)
 function renderApp(data) {
   const { user, perms } = data;
