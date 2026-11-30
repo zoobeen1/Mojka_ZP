@@ -142,7 +142,7 @@ function openTemplateModal() {
       return `
         <div class="tpl-row">
           <div class="tpl-day">${DAYS_NAMES.at(dayNum)}</div>
-          <select id="tpl-emp-${dayNum}" class="field tpl-emp">${empOpts}</select>
+          <select id="tpl-emp-${dayNum}" class="u-input tpl-emp">${empOpts}</select>
         </div>
       `;
     })
