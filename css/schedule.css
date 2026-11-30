@@ -1,13 +1,10 @@
 /* Модуль: График выходов */
-#tab-schedule,
+#schedule-list,
 .schedule-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-}
-
-.grid-span-all {
-  grid-column: 1 / -1;
+  margin-bottom: 10px;
 }
 
 .shift-card {
