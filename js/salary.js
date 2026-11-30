@@ -31,19 +31,107 @@ function formatShortCellDate(isoStr) {
   return isoStr || "—";
 }
 
+// Получение ставки на конкретную дату из Календаря (или действующей ставки из настроек, по умолчанию 0)
+function getRateForDate(isoStr) {
+  const cal = APP_DATA?.calendar || [];
+  const exact = cal.find((c) => c.date === isoStr && Number(c.rate) > 0);
+  if (exact) return Number(exact.rate);
+
+  const prior = cal
+    .filter((c) => c.date <= isoStr && Number(c.rate) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .at(0);
+  if (prior) return Number(prior.rate);
+
+  return Number(APP_DATA?.shiftRate) || 0;
+}
+
+// Расчёт оплаченных смен для каждой выплаты сотрудника по методу FIFO с учётом смены ставок в Календаре
+function computePaidShiftsMap(employees, calendar, payments) {
+  const payShiftsById = new Map();
+
+  (employees || []).forEach((emp) => {
+    const eid = String(emp.id).trim();
+    const rateQueue = (calendar || [])
+      .filter(
+        (c) =>
+          String(c.empId).trim() === eid &&
+          c.status === "Отработано" &&
+          Number(c.rate) > 0
+      )
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((c) => Number(c.rate));
+
+    const empPays = (payments || [])
+      .filter((p) => String(p.empId).trim() === eid && p.date)
+      .slice()
+      .sort(
+        (a, b) => a.date.localeCompare(b.date) || Number(a.row) - Number(b.row)
+      );
+
+    let qIdx = 0;
+    let partialRem = 0;
+
+    empPays.forEach((p) => {
+      let rem = Number(p.amount) || 0;
+      let shiftsCount = 0;
+
+      if (partialRem > 0 && rem > 0) {
+        const lastRate = rateQueue.at(qIdx - 1) || getRateForDate(p.date) || 0;
+        if (lastRate > 0) {
+          if (rem >= partialRem) {
+            rem -= partialRem;
+            shiftsCount += partialRem / lastRate;
+            partialRem = 0;
+          } else {
+            shiftsCount += rem / lastRate;
+            partialRem -= rem;
+            rem = 0;
+          }
+        }
+      }
+
+      while (rem > 0 && qIdx < rateQueue.length) {
+        const r = rateQueue.at(qIdx);
+        qIdx += 1;
+        if (rem >= r) {
+          rem -= r;
+          shiftsCount += 1;
+        } else {
+          shiftsCount += rem / r;
+          partialRem = r - rem;
+          rem = 0;
+        }
+      }
+
+      if (rem > 0) {
+        const fallbackRate = getRateForDate(p.date);
+        if (fallbackRate > 0) {
+          shiftsCount += rem / fallbackRate;
+        }
+      }
+
+      payShiftsById.set(p, shiftsCount);
+    });
+  });
+
+  return payShiftsById;
+}
+
+// Форматирование числа смен (целое или с 1 знаком после запятой)
+function formatShiftsCount(val) {
+  const rounded = Math.round((Number(val) || 0) * 10) / 10;
+  return Number.isInteger(rounded) ? rounded : rounded.toFixed(1);
+}
+
 // Построение отчёта по выплатам ЗП в разрезе недель (строго на основе таблицы выплат)
-function buildDynamicWeeklyTable(employees, payments) {
+function buildDynamicWeeklyTable(employees, calendar, payments) {
   const empMap = {};
   (employees || []).forEach((e) => (empMap[String(e.id).trim()] = e.name));
-
-  // Берём актуальную ставку из первой заполненной смены календаря или шаблона (по умолчанию 750)
-  const baseRate =
-    Number((APP_DATA?.calendar || []).find((c) => c.rate > 0)?.rate) ||
-    Number((APP_DATA?.template || []).find((t) => t.rate > 0)?.rate) ||
-    750;
+  const payShiftsMap = computePaidShiftsMap(employees, calendar, payments);
 
   const weeksMap = {};
-
   (payments || []).forEach((p) => {
     if (!p.date || !p.empId) return;
     const monIso = getMondayIsoForDate(p.date);
@@ -54,11 +142,13 @@ function buildDynamicWeeklyTable(employees, payments) {
     if (!weeksMap[monIso][eid]) {
       weeksMap[monIso][eid] = {
         empName: empMap[eid] || eid,
+        shifts: 0,
         paid: 0,
         payDates: [],
       };
     }
 
+    weeksMap[monIso][eid].shifts += payShiftsMap.get(p) || 0;
     weeksMap[monIso][eid].paid += Number(p.amount) || 0;
     const shortD = formatShortCellDate(p.date);
     if (shortD !== "—" && !weeksMap[monIso][eid].payDates.includes(shortD)) {
@@ -77,16 +167,11 @@ function buildDynamicWeeklyTable(employees, payments) {
     (employees || []).forEach((emp) => {
       const row = weeksMap[monIso][String(emp.id).trim()];
       if (!row) return;
-      const rawShifts = row.paid / baseRate;
-      const shiftsLabel = Number.isInteger(rawShifts)
-        ? rawShifts
-        : rawShifts.toFixed(1);
-
       rowsHtml += `
         <tr>
           <td><b>${shortMon}</b></td>
           <td>${row.empName}</td>
-          <td>${shiftsLabel}</td>
+          <td>${formatShiftsCount(row.shifts)}</td>
           <td>${row.paid}</td>
           <td>${row.payDates.length ? row.payDates.join(", ") : "—"}</td>
         </tr>
@@ -111,8 +196,7 @@ function buildDynamicWeeklyTable(employees, payments) {
     </div>
   `;
 }
-
-// Заполнение выпадающего списка доступных месяцев из фактических смен и выплат
+// Заполнение выпадающего списка доступных месяцев исключительно по датам из таблицы выплат
 function initDynamicMonthly() {
   if (!APP_DATA) return;
   const MONTHS_FULL = Array.of(
@@ -131,9 +215,6 @@ function initDynamicMonthly() {
   );
   const ymSet = new Set();
 
-  (APP_DATA.calendar || []).forEach((c) => {
-    if (c.status === "Отработано" && c.date) ymSet.add(c.date.slice(0, 7));
-  });
   (APP_DATA.payments || []).forEach((p) => {
     if (p.date) ymSet.add(p.date.slice(0, 7));
   });
@@ -143,7 +224,7 @@ function initDynamicMonthly() {
   if (!sortedYm.length) {
     sel.innerHTML = `<option value="">Нет данных</option>`;
     document.getElementById("monthly-list").innerHTML =
-      '<div class="u-muted txt-sm">Пока нет отработанных смен</div>';
+      '<div class="u-muted txt-sm">Пока нет выплат</div>';
     return;
   }
 
@@ -160,59 +241,62 @@ function initDynamicMonthly() {
   renderDynamicMonthly();
 }
 
-// Динамический расчёт отчёта за выбранный месяц по фактическим сменам и выплатам
+// Динамический расчёт отчёта выплат за выбранный месяц (строго по таблице выплат)
 function renderDynamicMonthly() {
   const ym = document.getElementById("fin-month-select").value;
   if (!ym || !APP_DATA) return;
 
-  const rowsHtml = (APP_DATA.employees || [])
-    .map((emp) => {
-      const shifts = (APP_DATA.calendar || []).filter(
-        (c) =>
-          String(c.empId).trim() === String(emp.id).trim() &&
-          c.status === "Отработано" &&
-          c.date.startsWith(ym)
-      ).length;
+  const payShiftsMap = computePaidShiftsMap(
+    APP_DATA.employees,
+    APP_DATA.calendar,
+    APP_DATA.payments
+  );
 
-      let paid = 0;
-      const dates = [];
-      (APP_DATA.payments || []).forEach((p) => {
-        if (
-          String(p.empId).trim() === String(emp.id).trim() &&
-          p.date.startsWith(ym)
-        ) {
-          paid += Number(p.amount) || 0;
-          const dp = p.date.split("-");
-          if (dp.length === 3) dates.push(`${Number(dp.at(2))}.${dp.at(1)}`);
-        }
-      });
+  let rowsHtml = "";
+  (APP_DATA.employees || []).forEach((emp) => {
+    const eid = String(emp.id).trim();
+    let paid = 0;
+    let shifts = 0;
+    const dates = [];
 
-      return `
-        <tr>
-          <td><b>${emp.name}</b></td>
-          <td>${shifts}</td>
-          <td>${paid}</td>
-          <td>${dates.length ? dates.join(", ") : "—"}</td>
-        </tr>
-      `;
-    })
-    .join("");
+    (APP_DATA.payments || []).forEach((p) => {
+      if (String(p.empId).trim() === eid && p.date.startsWith(ym)) {
+        paid += Number(p.amount) || 0;
+        shifts += payShiftsMap.get(p) || 0;
+        const shortD = formatShortCellDate(p.date);
+        if (shortD !== "—" && !dates.includes(shortD)) dates.push(shortD);
+      }
+    });
 
-  document.getElementById("monthly-list").innerHTML = `
-    <div class="table-wrap">
-      <table class="rep-table">
-        <thead>
-          <tr>
-            <th>Сотрудник</th>
-            <th>Смен</th>
-            <th>Выпл.</th>
-            <th>Даты выпл.</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    </div>
-  `;
+    if (paid <= 0) return;
+
+    rowsHtml += `
+      <tr>
+        <td><b>${emp.name}</b></td>
+        <td>${formatShiftsCount(shifts)}</td>
+        <td>${paid}</td>
+        <td>${dates.length ? dates.join(", ") : "—"}</td>
+      </tr>
+    `;
+  });
+
+  document.getElementById("monthly-list").innerHTML = rowsHtml
+    ? `
+      <div class="table-wrap">
+        <table class="rep-table">
+          <thead>
+            <tr>
+              <th>Сотрудник</th>
+              <th>Смен</th>
+              <th>Выпл.</th>
+              <th>Даты выпл.</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `
+    : '<div class="u-muted txt-sm">За этот месяц выплат не было</div>';
 }
 
 // Отрисовка живых долгов по зарплате, формы выплаты и динамического недельного отчёта
@@ -225,10 +309,10 @@ function renderSalary(data) {
 
     calendar.forEach((c) => {
       if (c.status === "Отработано" && stats[c.empId])
-        stats[c.empId].earned += c.rate;
+        stats[c.empId].earned += Number(c.rate) || 0;
     });
     payments.forEach((p) => {
-      if (stats[p.empId]) stats[p.empId].paid += p.amount;
+      if (stats[p.empId]) stats[p.empId].paid += Number(p.amount) || 0;
     });
 
     const balDiv = document.getElementById("balance-list");
@@ -245,6 +329,7 @@ function renderSalary(data) {
 
     document.getElementById("summary-list").innerHTML = buildDynamicWeeklyTable(
       employees,
+      calendar,
       payments
     );
   }
@@ -265,9 +350,9 @@ async function addPayment() {
   const empId = empSelect.value;
   const empName = empSelect.options[empSelect.selectedIndex]?.text || empId;
   const date = document.getElementById("pay-date").value;
-  const amount = Number(document.getElementById("pay-amount").value);
+  const amount = Number(document.getElementById("pay-amount").value) || 0;
 
-  if (!amount || amount <= 0) return alert("Введите сумму выплаты");
+  if (amount <= 0) return alert("Введите сумму выплаты");
 
   const hasDuplicate = (APP_DATA?.payments || []).some(
     (p) =>

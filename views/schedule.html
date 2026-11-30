@@ -1,31 +1,85 @@
+<!-- Раздел 1: График выходов -->
 <div id="tab-schedule" class="tab-view">
-  <div id="sched-main-view" class="grid-span-all">
-    <div id="schedule-list" class="schedule-grid"></div>
+  <div id="sched-main-view">
+    <div id="schedule-list"></div>
     <button
-      class="btn-outline btn-full btn-mt no-print"
+      class="u-btn u-btn--soft u-btn--full u-mt-sm no-print"
       onclick="toggleSchedSub('weeks')"
     >
       📊 Отчёт по отработанным неделям
     </button>
   </div>
 
-  <div id="sched-weeks-view" class="hidden grid-span-all">
-    <div class="rep-toolbar no-print">
-      <button class="btn-back" onclick="toggleSchedSub('main')">
+  <div id="sched-weeks-view" class="hidden">
+    <div class="u-flex u-gap-sm u-mb-md no-print">
+      <button
+        class="u-btn u-btn--soft u-flex-1"
+        onclick="toggleSchedSub('main')"
+      >
         ← Назад к графику
       </button>
-      <button class="btn-print" onclick="window.print()">🖨️ Печать</button>
+      <button class="u-btn u-btn--blue u-flex-1" onclick="window.print()">
+        🖨 Печать
+      </button>
     </div>
-    <div class="panel print-area">
-      <div class="panel-head">
-        <h3 class="panel-title">Отработанные недели</h3>
+
+    <div class="u-card">
+      <div class="u-between u-mb-md">
+        <h3 class="u-title u-mb-0">Отработанные недели</h3>
         <select
           id="sched-week-filter"
-          class="mini-select no-print"
+          class="u-input u-w-auto u-mb-0"
           onchange="renderWeeklyScheduleReport()"
         ></select>
       </div>
+      <div class="u-hint u-mb-sm no-print">
+        Нажмите на сотрудника в таблице, чтобы открыть его персональный отчёт.
+      </div>
       <div id="sched-weeks-box"></div>
+    </div>
+  </div>
+
+  <!-- Персональный отчёт выработки сотрудника (по клику на имя из отчёта недель) -->
+  <div id="sched-emp-view" class="hidden">
+    <div class="u-flex u-gap-sm u-mb-md no-print">
+      <button
+        class="u-btn u-btn--soft u-flex-1"
+        onclick="toggleSchedSub('weeks')"
+      >
+        ← К неделям
+      </button>
+      <button class="u-btn u-btn--blue u-flex-1" onclick="window.print()">
+        🖨 Печать
+      </button>
+    </div>
+
+    <div class="u-card">
+      <h3 class="u-title" id="emp-rep-title">Выработка сотрудника</h3>
+
+      <div class="seg-bar u-mb-md no-print">
+        <button
+          class="seg-btn active"
+          id="emp-mode-week"
+          onclick="switchEmpWorkMode('week')"
+        >
+          За неделю
+        </button>
+        <button
+          class="seg-btn"
+          id="emp-mode-month"
+          onclick="switchEmpWorkMode('month')"
+        >
+          За месяц
+        </button>
+      </div>
+
+      <select
+        id="emp-rep-period"
+        class="u-input u-mb-md no-print"
+        onchange="renderEmpWorkReport()"
+      ></select>
+
+      <div id="emp-rep-box"></div>
     </div>
   </div>
 </div>

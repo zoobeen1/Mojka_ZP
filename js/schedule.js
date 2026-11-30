@@ -96,7 +96,8 @@ async function saveShift(row) {
   await apiPost({ action: "update_shift", row, empId, status });
   await loadData();
 }
-// Переключение между текущим графиком выходов и временным печатным отчётом по неделям
+
+// Переключение между главным графиком, отчётом по неделям и персональным отчётом сотрудника
 function toggleSchedSub(sub) {
   document
     .getElementById("sched-main-view")
@@ -104,6 +105,9 @@ function toggleSchedSub(sub) {
   document
     .getElementById("sched-weeks-view")
     .classList.toggle("hidden", sub !== "weeks");
+  document
+    .getElementById("sched-emp-view")
+    .classList.toggle("hidden", sub !== "emp");
   if (sub === "weeks") initWeeklyScheduleReport();
 }
 
@@ -135,7 +139,7 @@ function initWeeklyScheduleReport() {
   if (!sortedWeeks.length) {
     sel.innerHTML = `<option value="all">Нет данных</option>`;
     document.getElementById("sched-weeks-box").innerHTML =
-      "<div style='color:#64748b;font-size:14px;'>Пока нет записей в графике</div>";
+      '<div class="u-muted txt-sm">Пока нет записей в графике</div>';
     return;
   }
 
@@ -151,8 +155,7 @@ function initWeeklyScheduleReport() {
   sel.innerHTML = opts.join("");
   renderWeeklyScheduleReport();
 }
-
-// Генерация временного печатного отчёта по неделям: кто когда работал и итог смен по каждому сотруднику
+// Генерация печатного отчёта по неделям с кликабельными фамилиями сотрудников
 function renderWeeklyScheduleReport() {
   if (!APP_DATA || !APP_DATA.calendar) return;
   const filterWeek = document.getElementById("sched-week-filter").value;
@@ -185,7 +188,7 @@ function renderWeeklyScheduleReport() {
   const box = document.getElementById("sched-weeks-box");
   if (!weeks.length) {
     box.innerHTML =
-      "<div style='color:#64748b;font-size:14px;'>Нет смен за выбранный период</div>";
+      '<div class="u-muted txt-sm">Нет смен за выбранный период</div>';
     return;
   }
 
@@ -203,7 +206,8 @@ function renderWeeklyScheduleReport() {
         const dp = item.date.split("-");
         const shortD = `${Number(dp.at(2))}.${dp.at(1)}`;
         const dowName = DAYS_SHORT.at(item.dow) || "";
-        const eName = empMap[item.empId] || item.empId;
+        const eid = String(item.empId).trim();
+        const eName = empMap[eid] || eid;
         const isDone = item.status === "Отработано";
         const isOff = item.status === "Отмена";
 
@@ -221,7 +225,11 @@ function renderWeeklyScheduleReport() {
         return `
           <tr>
             <td><b>${shortD}</b> (${dowName})</td>
-            <td><b>${eName}</b></td>
+            <td>
+              <span class="u-blue u-bold u-clickable" onclick="openEmpWorkReport('${eid}', '${wIso}')">
+                ${eName}
+              </span>
+            </td>
             <td style="color:${stColor};font-size:12px;">${stText}</td>
           </tr>
         `;
@@ -257,4 +265,184 @@ function renderWeeklyScheduleReport() {
   });
 
   box.innerHTML = html;
+}
+
+let CUR_EMP_REP = {
+  empId: "",
+  mode: "week",
+  defaultWeek: "",
+  defaultMonth: "",
+};
+
+// Открытие персонального отчёта выработки сотрудника по клику из таблицы недель
+function openEmpWorkReport(empId, weekMonIso) {
+  if (!APP_DATA) return;
+  const emp = (APP_DATA.employees || []).find(
+    (e) => String(e.id).trim() === String(empId).trim()
+  );
+  CUR_EMP_REP = {
+    empId: String(empId).trim(),
+    mode: "week",
+    defaultWeek: weekMonIso || "",
+    defaultMonth: weekMonIso ? weekMonIso.slice(0, 7) : "",
+  };
+
+  document.getElementById("emp-rep-title").textContent = `Выработка: ${
+    emp ? emp.name : empId
+  }`;
+  toggleSchedSub("emp");
+  switchEmpWorkMode("week");
+}
+
+// Переключение режима персонального отчёта ("За неделю" или "За месяц")
+function switchEmpWorkMode(mode) {
+  CUR_EMP_REP.mode = mode;
+  document
+    .getElementById("emp-mode-week")
+    .classList.toggle("active", mode === "week");
+  document
+    .getElementById("emp-mode-month")
+    .classList.toggle("active", mode === "month");
+
+  const sel = document.getElementById("emp-rep-period");
+  const cal = APP_DATA?.calendar || [];
+
+  if (mode === "week") {
+    const weeksSet = new Set();
+    if (CUR_EMP_REP.defaultWeek) weeksSet.add(CUR_EMP_REP.defaultWeek);
+    cal.forEach((c) => {
+      if (!c.date) return;
+      const p = c.date.split("-");
+      const d = new Date(Number(p.at(0)), Number(p.at(1)) - 1, Number(p.at(2)));
+      const dow = d.getDay() === 0 ? 7 : d.getDay();
+      const mon = new Date(d);
+      mon.setDate(d.getDate() - (dow - 1));
+      const mIso = `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(
+        2,
+        "0"
+      )}-${String(mon.getDate()).padStart(2, "0")}`;
+      weeksSet.add(mIso);
+    });
+
+    const sortedWeeks = Array.from(weeksSet).sort().reverse();
+    sel.innerHTML = sortedWeeks
+      .map((wIso) => {
+        const p = wIso.split("-");
+        const selected = wIso === CUR_EMP_REP.defaultWeek ? "selected" : "";
+        return `<option value="${wIso}" ${selected}>Неделя от ${Number(
+          p.at(2)
+        )}.${p.at(1)}.${p.at(0)}</option>`;
+      })
+      .join("");
+  } else {
+    const MONTHS_FULL = Array.of(
+      "Январь",
+      "Февраль",
+      "Март",
+      "Апрель",
+      "Май",
+      "Июнь",
+      "Июль",
+      "Август",
+      "Сентябрь",
+      "Октябрь",
+      "Ноябрь",
+      "Декабрь"
+    );
+    const ymSet = new Set();
+    if (CUR_EMP_REP.defaultMonth) ymSet.add(CUR_EMP_REP.defaultMonth);
+    cal.forEach((c) => {
+      if (c.date) ymSet.add(c.date.slice(0, 7));
+    });
+
+    const sortedYm = Array.from(ymSet).sort().reverse();
+    sel.innerHTML = sortedYm
+      .map((ym) => {
+        const p = ym.split("-");
+        const label = `${MONTHS_FULL.at(Number(p.at(1)) - 1) || p.at(1)} ${p.at(
+          0
+        )}`;
+        const selected = ym === CUR_EMP_REP.defaultMonth ? "selected" : "";
+        return `<option value="${ym}" ${selected}>${label}</option>`;
+      })
+      .join("");
+  }
+
+  renderEmpWorkReport();
+}
+
+// Отрисовка списка отработанных смен и начисленного заработка сотрудника за выбранную неделю или месяц
+function renderEmpWorkReport() {
+  if (!APP_DATA) return;
+  const periodVal = document.getElementById("emp-rep-period").value;
+  const canViewFin = Boolean(APP_DATA.perms?.view_fin);
+  const box = document.getElementById("emp-rep-box");
+
+  const items = (APP_DATA.calendar || [])
+    .filter((c) => {
+      if (String(c.empId).trim() !== CUR_EMP_REP.empId) return false;
+      if (c.status !== "Отработано" || !c.date) return false;
+      if (CUR_EMP_REP.mode === "week") {
+        const p = c.date.split("-");
+        const d = new Date(
+          Number(p.at(0)),
+          Number(p.at(1)) - 1,
+          Number(p.at(2))
+        );
+        const dow = d.getDay() === 0 ? 7 : d.getDay();
+        const mon = new Date(d);
+        mon.setDate(d.getDate() - (dow - 1));
+        const mIso = `${mon.getFullYear()}-${String(
+          mon.getMonth() + 1
+        ).padStart(2, "0")}-${String(mon.getDate()).padStart(2, "0")}`;
+        return mIso === periodVal;
+      }
+      return c.date.startsWith(periodVal);
+    })
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (!items.length) {
+    box.innerHTML =
+      '<div class="u-muted txt-sm">За выбранный период отработанных смен нет</div>';
+    return;
+  }
+
+  let totalEarned = 0;
+  const rowsHtml = items
+    .map((item) => {
+      const dp = item.date.split("-");
+      const shortD = `${Number(dp.at(2))}.${dp.at(1)}`;
+      const dowName = DAYS_SHORT.at(item.dow) || "";
+      const rateVal = Number(item.rate) || 0;
+      totalEarned += rateVal;
+
+      return `
+        <tr>
+          <td><b>${shortD}</b> (${dowName})</td>
+          <td>✅ Отработано</td>
+          ${canViewFin ? `<td class="u-right u-bold">${rateVal} грн</td>` : ""}
+        </tr>
+      `;
+    })
+    .join("");
+
+  box.innerHTML = `
+    <div class="table-wrap u-mb-md">
+      <table class="rep-table">
+        <thead>
+          <tr>
+            <th>Дата</th>
+            <th>Статус</th>
+            ${canViewFin ? '<th class="u-right">Ставка</th>' : ""}
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+    <div class="grand-total-bar">
+      <span>Отработано смен: ${items.length}</span>
+      ${canViewFin ? `<span>Заработано: ${totalEarned} грн</span>` : ""}
+    </div>
+  `;
 }

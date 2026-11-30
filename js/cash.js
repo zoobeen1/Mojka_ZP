@@ -15,7 +15,7 @@ function toggleCashSub(sub) {
 
 // Получение актуального норматива операционной кассы из настроек таблицы (по умолчанию 4500)
 function getCurrentCashBase() {
-  return Number(APP_DATA?.cashBase) || CASH_BASE || 4500;
+  return Number(APP_DATA?.cashBase) || 0;
 }
 
 // Открытие модального окна с таблицей покупюрного сбора по боксам (купюры считаются только на экране)

@@ -37,7 +37,7 @@ function switchFinMode(mode) {
   if (mode === "cash") toggleCashSub("main");
 }
 
-// Отрисовка панели администратора: таблица прав ролей (Manager/Viewer) и журнал действий
+// Отрисовка панели администратора: настройки кассы и ставки, таблица прав ролей и журнал действий
 function renderAdmin(data) {
   const { user, allPerms, logs } = data;
   if (user.role !== "admin" || !allPerms) return;
@@ -46,7 +46,10 @@ function renderAdmin(data) {
   document.getElementById("nav-perms").classList.remove("hidden");
 
   const baseInput = document.getElementById("set-cash-base");
-  if (baseInput) baseInput.value = data.cashBase || CASH_BASE;
+  if (baseInput) baseInput.value = data.cashBase || 4500;
+
+  const rateInput = document.getElementById("set-shift-rate");
+  if (rateInput) rateInput.value = data.shiftRate || 750;
 
   let tableHtml = `<table style="width:100%;font-size:13px;border-collapse:collapse;">
     <tr style="border-bottom:1px solid #e2e8f0;color:#64748b;">
@@ -95,17 +98,25 @@ async function savePerms() {
   await loadData();
 }
 
-// Сохранение нового норматива операционной кассы в лист Настройки
+// Сохранение норматива операционной кассы и ставки за смену в лист Настройки
 async function saveSettings() {
   const newBase = Number(document.getElementById("set-cash-base").value);
+  const newRate = Number(document.getElementById("set-shift-rate").value);
   if (!newBase || newBase < 0)
-    return alert("Введите корректную сумму норматива");
+    return alert("Введите корректную сумму норматива кассы");
+  if (!newRate || newRate <= 0)
+    return alert("Введите корректную ставку за смену");
+
   document.getElementById("loader").style.display = "block";
-  await apiPost({ action: "save_settings", cashBase: newBase });
+  await apiPost({
+    action: "save_settings",
+    cashBase: newBase,
+    shiftRate: newRate,
+  });
   await loadData();
 }
 
-// Открытие модального окна настройки недельного шаблона смен (Пн–Вс)
+// Открытие модального окна настройки недельного шаблона смен (Пн–Вс, только сотрудники)
 function openTemplateModal() {
   if (!APP_DATA) return;
   checkAppCodeUpdate();
@@ -118,7 +129,6 @@ function openTemplateModal() {
     .map((dayNum) => {
       const cur = tplList.find((t) => Number(t.day) === dayNum) || {
         empId: emps.at(0)?.id || "",
-        rate: 750,
       };
       const empOpts = emps
         .map(
@@ -133,9 +143,6 @@ function openTemplateModal() {
         <div class="tpl-row">
           <div class="tpl-day">${DAYS_NAMES.at(dayNum)}</div>
           <select id="tpl-emp-${dayNum}" class="field tpl-emp">${empOpts}</select>
-          <input type="number" id="tpl-rate-${dayNum}" class="field tpl-rate" value="${
-        cur.rate
-      }" placeholder="Ставка">
         </div>
       `;
     })
@@ -149,13 +156,12 @@ function closeTemplateModal() {
   document.getElementById("tpl-modal").classList.add("hidden");
 }
 
-// Сохранение обновлённого шаблона смен (Пн–Вс) в Google Таблицу
+// Сохранение обновлённого шаблона смен (Пн–Вс) в Google Таблицу (без ставок)
 async function saveTemplate() {
   const rows = [];
   for (let d = 1; d <= 7; d++) {
     const empId = document.getElementById(`tpl-emp-${d}`).value;
-    const rate = Number(document.getElementById(`tpl-rate-${d}`).value) || 0;
-    rows.push({ day: d, empId, rate });
+    rows.push({ day: d, empId });
   }
 
   closeTemplateModal();
@@ -163,7 +169,6 @@ async function saveTemplate() {
   await apiPost({ action: "save_template", rows });
   await loadData();
 }
-let IS_FIRST_RENDER = true;
 
 // Главная функция отрисовки всего интерфейса после получения данных с сервера (с сохранением открытого экрана при автообновлении)
 function renderApp(data) {

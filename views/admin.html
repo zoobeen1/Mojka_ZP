@@ -1,34 +1,44 @@
+<!-- Раздел 3: Журнал правок -->
 <div id="tab-logs" class="tab-view hidden">
-  <div class="panel">
-    <h3>История изменений</h3>
+  <div class="u-card">
+    <h3 class="u-title">История изменений</h3>
     <div id="logs-list"></div>
   </div>
 </div>
 
+<!-- Раздел 4: Права доступа и настройки -->
 <div id="tab-perms" class="tab-view hidden">
-  <div class="panel">
-    <h3>Настройки кассы и графика</h3>
-    <div class="field-label">Норматив операционной кассы (база), грн</div>
-    <div class="inline-row">
-      <input
-        type="number"
-        id="set-cash-base"
-        class="field field-inline"
-        placeholder="4500"
-      />
-      <button class="btn-primary btn-inline" onclick="saveSettings()">
-        Сохранить
-      </button>
-    </div>
-    <button class="btn-outline btn-full" onclick="openTemplateModal()">
+  <div class="u-card">
+    <h3 class="u-title">Настройки кассы и ставки</h3>
+    <div class="u-hint u-mb-sm">Норматив операционной кассы (база), грн</div>
+    <input
+      type="number"
+      id="set-cash-base"
+      class="u-input u-mb-md"
+      placeholder="4500"
+    />
+    <div class="u-hint u-mb-sm">Ставка за смену, грн</div>
+    <input
+      type="number"
+      id="set-shift-rate"
+      class="u-input u-mb-md"
+      placeholder="750"
+    />
+    <button
+      class="u-btn u-btn--blue u-btn--full u-mb-md"
+      onclick="saveSettings()"
+    >
+      💾 Сохранить настройки
+    </button>
+    <button class="u-btn u-btn--soft u-btn--full" onclick="openTemplateModal()">
       📅 Шаблон расписания смен (Пн–Вс)
     </button>
   </div>
 
-  <div class="panel">
-    <h3>Настройка прав ролей</h3>
+  <div class="u-card">
+    <h3 class="u-title">Настройка прав ролей</h3>
     <div id="perms-box"></div>
-    <button class="btn-primary btn-blue btn-mt" onclick="savePerms()">
+    <button class="u-btn u-btn--blue u-btn--full u-mt-md" onclick="savePerms()">
       Сохранить права
     </button>
   </div>

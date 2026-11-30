@@ -1,83 +1,91 @@
-<div id="cash-modal" class="modal-overlay hidden no-print">
-  <div class="modal-window">
+<!-- Модальное окно ввода выручки по боксам -->
+<div id="cash-modal" class="modal-overlay hidden">
+  <div class="modal-sheet">
     <div class="modal-head">
-      <div>
-        <div class="modal-title">Сбор выручки с боксов</div>
-        <input type="date" id="cash-date" class="mini-select modal-date-mt" />
-      </div>
-      <button class="logout-btn modal-close" onclick="closeCashModal()">
-        ✕
-      </button>
+      <div class="modal-title">Сбор выручки с боксов</div>
+      <button class="modal-close" onclick="closeCashModal()">✕</button>
     </div>
-    <div class="modal-body">
-      <div class="table-wrap">
-        <table class="calc-table" id="cash-calc-table"></table>
-      </div>
+    <input type="date" id="cash-date" class="field" />
+    <div class="table-wrap">
+      <table class="calc-table">
+        <thead>
+          <tr>
+            <th>Куп.</th>
+            <th>Б1</th>
+            <th>Б2</th>
+            <th>Б3</th>
+            <th>Б4</th>
+            <th>Б5</th>
+            <th>Пыл</th>
+          </tr>
+        </thead>
+        <tbody id="calc-body"></tbody>
+        <tfoot>
+          <tr id="calc-totals"></tr>
+        </tfoot>
+      </table>
     </div>
-    <div class="modal-foot">
-      <button class="btn-primary" onclick="submitCashModal()">
-        Сохранить сбор
-      </button>
+    <div class="grand-total-bar">
+      <span>ВСЕГО СБОР:</span>
+      <span id="calc-grand-total">0 грн</span>
     </div>
+    <button class="btn-primary" onclick="submitCashModal()">
+      Сохранить сбор
+    </button>
   </div>
 </div>
 
-<div id="exp-modal" class="modal-overlay hidden no-print">
-  <div class="modal-window">
+<!-- Модальное окно ввода расхода или чека терминала -->
+<div id="exp-modal" class="modal-overlay hidden">
+  <div class="modal-sheet">
     <div class="modal-head">
-      <div class="modal-title">Расход из кассы (4500 грн)</div>
-      <button class="logout-btn modal-close" onclick="closeExpModal()">
-        ✕
-      </button>
+      <div class="modal-title" id="exp-modal-title">
+        Расход из кассы (4500 грн)
+      </div>
+      <button class="modal-close" onclick="closeExpModal()">✕</button>
     </div>
-    <div class="modal-body modal-body-scroll">
-      <input type="date" id="exp-date" class="field" />
-      <select id="exp-type" class="field">
-        <option value="Терминал (чек)">
-          Выдача наличных по терминалу (чеки)
-        </option>
-        <option value="Материалы">Другие траты (чек/отчет)</option>
-      </select>
-      <input
-        type="number"
-        id="exp-amount"
-        class="field"
-        placeholder="Сумма расхода, грн"
-      />
-      <input
-        type="text"
-        id="exp-note"
-        class="field"
-        placeholder="Номер чека или что купили"
-      />
-    </div>
-    <div class="modal-foot">
-      <button class="btn-primary" onclick="submitExpModal()">
-        Записать расход
-      </button>
-    </div>
+    <input type="date" id="exp-date" class="field" />
+    <select id="exp-type" class="field">
+      <option value="Терминал (чек)">
+        Выдача наличных по терминалу (чеки)
+      </option>
+      <option value="Расход">Другие траты (чек/отчет)</option>
+    </select>
+    <input
+      type="number"
+      id="exp-amount"
+      class="field"
+      placeholder="Сумма, грн"
+      inputmode="numeric"
+    />
+    <input
+      type="text"
+      id="exp-note"
+      class="field"
+      placeholder="Примечание (химия, бумага, чек...)"
+    />
+    <button class="btn-primary" onclick="submitExpModal()">
+      Записать расход
+    </button>
   </div>
 </div>
 
-<div id="tpl-modal" class="modal-overlay hidden no-print">
-  <div class="modal-window modal-compact">
+<!-- Модальное окно редактирования шаблона смен (Пн–Вс) -->
+<div id="tpl-modal" class="modal-overlay hidden">
+  <div class="modal-sheet">
     <div class="modal-head">
       <div class="modal-title">📅 Шаблон расписания (Пн–Вс)</div>
-      <button class="logout-btn modal-close" onclick="closeTemplateModal()">
-        ✕
-      </button>
+      <button class="modal-close" onclick="closeTemplateModal()">✕</button>
     </div>
-    <div class="modal-body modal-body-scroll">
-      <div class="modal-hint">
-        Изменения применятся к новым будущим неделям (текущая неделя не
-        изменится).
-      </div>
-      <div id="tpl-rows-box"></div>
+    <div class="u-hint u-mb-md">
+      Выберите основного сотрудника на каждый день недели.
     </div>
-    <div class="modal-foot">
-      <button class="btn-primary" onclick="saveTemplate()">
-        💾 Сохранить шаблон
-      </button>
-    </div>
+    <div id="tpl-rows-box"></div>
+    <button
+      class="u-btn u-btn--blue u-btn--full u-mt-md"
+      onclick="saveTemplate()"
+    >
+      💾 Сохранить шаблон
+    </button>
   </div>
 </div>
