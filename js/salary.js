@@ -7,69 +7,95 @@ function showFinSub(sub) {
   if (sub === "monthly") initDynamicMonthly();
 }
 
-// Получение ISO-даты понедельника текущей недели (YYYY-MM-DD)
-function getCurrentMondayIso() {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const dow = now.getDay() === 0 ? 7 : now.getDay();
-  const mon = new Date(now);
-  mon.setDate(now.getDate() - (dow - 1));
-  const y = mon.getFullYear();
-  const m = String(mon.getMonth() + 1).padStart(2, "0");
-  const d = String(mon.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+// Вычисление ISO-даты понедельника (YYYY-MM-DD) для любой переданной даты
+function getMondayIsoForDate(isoStr) {
+  const p = String(isoStr || "").split("-");
+  if (p.length !== 3) return "";
+  const d = new Date(Number(p.at(0)), Number(p.at(1)) - 1, Number(p.at(2)));
+  const dow = d.getDay() === 0 ? 7 : d.getDay();
+  d.setDate(d.getDate() - (dow - 1));
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
-// Преобразование любой даты ("2026-11-16", "19.11" или длинного "Mon Nov 16 2026...") в короткий вид "16.11"
-function formatShortCellDate(rawVal) {
-  const str = String(rawVal || "").trim();
-  if (!str || str === "—") return "—";
+// Получение ISO-даты понедельника текущей недели
+function getCurrentMondayIso() {
+  return getMondayIsoForDate(getLocalToday());
+}
 
-  if (str.includes("GMT") || str.includes("00:00:00")) {
-    const d = new Date(str);
-    if (!isNaN(d.getTime())) {
-      const dd = String(d.getDate()).padStart(2, "0");
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      return `${dd}.${mm}`;
-    }
-  }
-
-  const startPart = str.split("..").at(0).trim();
-  const parts = startPart.split("-");
+// Преобразование ISO-даты ("2026-11-30") в короткий вид "30.11"
+function formatShortCellDate(isoStr) {
+  const parts = String(isoStr || "")
+    .trim()
+    .split("-");
   if (parts.length === 3) {
     return `${String(Number(parts.at(2))).padStart(2, "0")}.${parts.at(1)}`;
   }
-  return str;
+  return isoStr || "—";
 }
 
-// Построение лаконичной таблицы закрытых недель из листа Сводка (отсекая будущие недели)
-function buildWeeklyTable(items, empMap) {
+// Динамическое построение отчёта по неделям из реальных отработанных смен и выплат
+function buildDynamicWeeklyTable(employees, calendar, payments) {
   const curMonIso = getCurrentMondayIso();
-  const validItems = (items || []).filter((r) => {
-    const wf = String(r.weekFrom || "").trim();
-    if (wf.length === 10 && wf > curMonIso) return false;
-    return true;
+  const weeksMap = {};
+
+  const ensureSlot = (monIso, empId) => {
+    if (!monIso || monIso > curMonIso) return null;
+    if (!weeksMap[monIso]) weeksMap[monIso] = {};
+    if (!weeksMap[monIso][empId]) {
+      weeksMap[monIso][empId] = { shifts: 0, paid: 0, payDates: [] };
+    }
+    return weeksMap[monIso][empId];
+  };
+
+  (calendar || []).forEach((c) => {
+    if (c.status !== "Отработано" || !c.date || !c.empId) return;
+    const monIso = getMondayIsoForDate(c.date);
+    const slot = ensureSlot(monIso, String(c.empId).trim());
+    if (slot) slot.shifts += 1;
   });
 
-  if (!validItems.length) {
-    return '<div class="u-muted txt-sm">Пока нет закрытых недель</div>';
+  (payments || []).forEach((p) => {
+    if (!p.date || !p.empId) return;
+    const monIso = getMondayIsoForDate(p.date);
+    const slot = ensureSlot(monIso, String(p.empId).trim());
+    if (slot) {
+      slot.paid += Number(p.amount) || 0;
+      const shortD = formatShortCellDate(p.date);
+      if (shortD !== "—" && !slot.payDates.includes(shortD)) {
+        slot.payDates.push(shortD);
+      }
+    }
+  });
+
+  const sortedWeeks = Object.keys(weeksMap).sort().reverse();
+  if (!sortedWeeks.length) {
+    return '<div class="u-muted txt-sm">Пока нет отработанных недель</div>';
   }
 
-  const rowsHtml = validItems
-    .slice()
-    .reverse()
-    .map(
-      (r) => `
-    <tr>
-      <td><b>${formatShortCellDate(r.weekFrom)}</b></td>
-      <td>${empMap[r.empId] || r.empId}</td>
-      <td>${r.shifts}</td>
-      <td>${r.paid}</td>
-      <td>${formatShortCellDate(r.payDate)}</td>
-    </tr>
-  `
-    )
-    .join("");
+  let rowsHtml = "";
+  sortedWeeks.forEach((monIso) => {
+    const shortMon = formatShortCellDate(monIso);
+    (employees || []).forEach((emp) => {
+      const slot = weeksMap[monIso][String(emp.id).trim()];
+      if (!slot || (slot.shifts === 0 && slot.paid === 0)) return;
+      rowsHtml += `
+        <tr>
+          <td><b>${shortMon}</b></td>
+          <td>${emp.name}</td>
+          <td>${slot.shifts}</td>
+          <td>${slot.paid}</td>
+          <td>${slot.payDates.length ? slot.payDates.join(", ") : "—"}</td>
+        </tr>
+      `;
+    });
+  });
+
+  if (!rowsHtml) {
+    return '<div class="u-muted txt-sm">Пока нет отработанных недель</div>';
+  }
 
   return `
     <div class="table-wrap">
@@ -137,7 +163,7 @@ function initDynamicMonthly() {
   renderDynamicMonthly();
 }
 
-// Динамический расчёт отчёта за выбранный месяц по фактическим сменам и выплатам (без хранения долга)
+// Динамический расчёт отчёта за выбранный месяц по фактическим сменам и выплатам
 function renderDynamicMonthly() {
   const ym = document.getElementById("fin-month-select").value;
   if (!ym || !APP_DATA) return;
@@ -192,11 +218,9 @@ function renderDynamicMonthly() {
   `;
 }
 
-// Отрисовка живых долгов по зарплате, формы выплаты и недельного отчёта
+// Отрисовка живых долгов по зарплате, формы выплаты и динамического недельного отчёта
 function renderSalary(data) {
-  const { perms, employees, calendar, payments, summary } = data;
-  const empMap = {};
-  employees.forEach((e) => (empMap[e.id] = e.name));
+  const { perms, employees, calendar, payments } = data;
 
   if (perms.view_fin) {
     const stats = {};
@@ -222,9 +246,10 @@ function renderSalary(data) {
       `;
     });
 
-    document.getElementById("summary-list").innerHTML = buildWeeklyTable(
-      summary,
-      empMap
+    document.getElementById("summary-list").innerHTML = buildDynamicWeeklyTable(
+      employees,
+      calendar,
+      payments
     );
   }
 
