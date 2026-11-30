@@ -71,10 +71,10 @@
   border-top: 1px solid var(--border);
   background: #f8fafc;
 }
-.modal-foot .btn-primary {
+.modal-foot .u-btn {
   max-width: 360px;
   margin: 0 auto;
-  display: block;
+  display: flex;
 }
 
 /* Таблица калькулятора купюр */

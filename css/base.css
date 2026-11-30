@@ -165,29 +165,6 @@ body {
   font-weight: 600;
 }
 
-/* Базовые поля и кнопки для модальных окон */
-.field {
-  width: 100%;
-  padding: 11px;
-  margin-bottom: 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 12px;
-  font-size: 16px;
-  background: #f8fafc;
-}
-.btn-primary {
-  width: 100%;
-  padding: 14px;
-  border: none;
-  border-radius: 16px;
-  background: #16a34a;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.2);
-}
-
 /* Таблицы отчётов */
 .table-wrap {
   overflow-x: auto;
