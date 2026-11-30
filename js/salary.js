@@ -241,7 +241,7 @@ function initDynamicMonthly() {
   renderDynamicMonthly();
 }
 
-// Динамический расчёт отчёта выплат за выбранный месяц (строго по таблице выплат)
+// Динамический расчёт отчёта выплат за выбранный месяц с итоговой суммой внизу
 function renderDynamicMonthly() {
   const ym = document.getElementById("fin-month-select").value;
   if (!ym || !APP_DATA) return;
@@ -253,6 +253,9 @@ function renderDynamicMonthly() {
   );
 
   let rowsHtml = "";
+  let totalPaid = 0;
+  let totalShifts = 0;
+
   (APP_DATA.employees || []).forEach((emp) => {
     const eid = String(emp.id).trim();
     let paid = 0;
@@ -269,6 +272,9 @@ function renderDynamicMonthly() {
     });
 
     if (paid <= 0) return;
+
+    totalPaid += paid;
+    totalShifts += shifts;
 
     rowsHtml += `
       <tr>
@@ -293,6 +299,14 @@ function renderDynamicMonthly() {
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
+          <tfoot>
+            <tr class="u-item--total">
+              <td><b>Итого</b></td>
+              <td><b>${formatShiftsCount(totalShifts)}</b></td>
+              <td><b>${totalPaid}</b></td>
+              <td>—</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     `
