@@ -1,108 +1,108 @@
+<!-- Раздел 5: Заметки по мойке -->
 <div id="tab-notes" class="tab-view hidden">
-  <!-- ЭКРАН 1: ДОБАВЛЕНИЕ И ПОСЛЕДНИЕ АКТУАЛЬНЫЕ ЗАМЕТКИ -->
+  <!-- Главный экран заметок -->
   <div id="notes-main-view">
-    <div class="panel" id="note-add-panel">
-      <h3>Новая заметка</h3>
-      <div class="inline-row inline-row-sm">
-        <input type="date" id="note-date" class="field field-inline" />
-        <select id="note-target" class="field field-inline">
+    <div class="panel" id="note-add-box">
+      <h3 class="u-title u-mb-md">Новая заметка</h3>
+      <input type="date" id="note-date" class="u-input u-mb-md" />
+      <select id="note-target" class="u-input u-mb-md">
+        <option value="Общее">Общее (мойка)</option>
+        <option value="Бокс 1">Бокс 1</option>
+        <option value="Бокс 2">Бокс 2</option>
+        <option value="Бокс 3">Бокс 3</option>
+        <option value="Бокс 4">Бокс 4</option>
+        <option value="Бокс 5">Бокс 5</option>
+        <option value="Пылесос">Пилосос</option>
+        <option value="Терминал / Касса">Терминал / Касса</option>
+      </select>
+      <select id="note-type" class="u-input u-mb-md">
+        <option value="warn">⚠ Требует внимания (поломка / задача)</option>
+        <option value="info">ℹ Инфо / проделанная работа</option>
+      </select>
+      <input
+        type="text"
+        id="note-text"
+        class="u-input u-mb-md"
+        placeholder="Опишите проблему или выполненную работу..."
+      />
+      <button class="u-btn u-btn--blue u-btn--full" onclick="addNote()">
+        Записать в журнал
+      </button>
+    </div>
+
+    <div class="panel">
+      <h3 class="u-title">Свежие события</h3>
+      <div class="u-hint u-mb-md">
+        Показаны нерешённые проблемы и последние записи
+      </div>
+      <div id="notes-recent-list"></div>
+      <button
+        class="u-btn u-btn--soft u-btn--full u-mt-md"
+        onclick="toggleNotesSub('archive')"
+      >
+        🗂 Архив всех заметок (фильтры и дата)
+      </button>
+    </div>
+  </div>
+
+  <!-- Экран архива и фильтрации всех заметок -->
+  <div id="notes-archive-view" class="hidden">
+    <div class="u-row u-mb-md no-print">
+      <button class="u-btn u-btn--gray u-grow" onclick="toggleNotesSub('main')">
+        ← Назад
+      </button>
+      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
+        🖨 Печать
+      </button>
+    </div>
+
+    <div class="panel">
+      <h3 class="u-title u-mb-md">Архив заметок по мойке</h3>
+
+      <div class="u-row u-mb-md no-print">
+        <select
+          id="filter-note-status"
+          class="u-input u-grow"
+          onchange="renderNotesArchive()"
+        >
+          <option value="all">Все типы</option>
+          <option value="Активно">⚠ Требуют внимания</option>
+          <option value="Инфо">ℹ Инфо / работы</option>
+          <option value="Решено">✅ Решённые</option>
+        </select>
+
+        <select
+          id="filter-note-target"
+          class="u-input u-grow"
+          onchange="renderNotesArchive()"
+        >
+          <option value="all">Все посты</option>
           <option value="Общее">Общее (мойка)</option>
           <option value="Бокс 1">Бокс 1</option>
           <option value="Бокс 2">Бокс 2</option>
           <option value="Бокс 3">Бокс 3</option>
           <option value="Бокс 4">Бокс 4</option>
           <option value="Бокс 5">Бокс 5</option>
-          <option value="Пилосос">Пилосос</option>
+          <option value="Пылесос">Пилосос</option>
           <option value="Терминал / Касса">Терминал / Касса</option>
         </select>
       </div>
-      <select id="note-type" class="field">
-        <option value="issue" selected>
-          ⚠️ Требует внимания (поломка / задача)
-        </option>
-        <option value="info">ℹ️ Инфо / проделанная работа</option>
-      </select>
-      <input
-        type="text"
-        id="note-text"
-        class="field"
-        placeholder="Опишите ситуацию или выполненную работу..."
-      />
-      <button class="btn-primary" id="btn-add-note" onclick="addNote()">
-        Записать в журнал
-      </button>
-    </div>
 
-    <div class="panel">
-      <div class="panel-head panel-head-sm">
-        <h3 class="panel-title">Свежие события</h3>
-        <span class="muted-caption" id="notes-active-count"></span>
+      <div class="u-row u-mb-md no-print">
+        <input
+          type="date"
+          id="filter-note-date"
+          class="u-input u-grow"
+          onchange="renderNotesArchive()"
+        />
+        <button
+          class="u-btn u-btn--gray u-btn--sm"
+          onclick="clearNotesDateFilter()"
+        >
+          Сбросить дату
+        </button>
       </div>
-      <div class="panel-hint">
-        Показаны нерешённые проблемы и последние записи
-      </div>
-      <div id="notes-recent-list"></div>
-    </div>
 
-    <div class="panel no-print">
-      <button class="btn-outline btn-full" onclick="toggleNotesSub('archive')">
-        🗂️ Архив всех заметок (фильтры и дата)
-      </button>
-    </div>
-  </div>
-
-  <!-- ЭКРАН 2: ПОЛНЫЙ АРХИВ ЗАМЕТОК С ФИЛЬТРАМИ ПО ТИПУ, ОБЪЕКТУ И ДАТЕ -->
-  <div id="notes-archive-view" class="hidden">
-    <div class="rep-toolbar no-print">
-      <button class="btn-back" onclick="toggleNotesSub('main')">← Назад</button>
-      <button class="btn-print" onclick="window.print()">🖨️ Печать</button>
-    </div>
-
-    <div class="panel print-area">
-      <h3>Архив заметок по мойке</h3>
-      <div class="filter-stack no-print">
-        <div class="filter-row">
-          <select
-            id="arch-status"
-            class="mini-select flex-1"
-            onchange="renderNotesArchive()"
-          >
-            <option value="all" selected>Все типы</option>
-            <option value="active">⚠️ Требуют внимания</option>
-            <option value="info">ℹ️ Инфо / работы</option>
-            <option value="done">✅ Решённые</option>
-          </select>
-          <select
-            id="arch-target"
-            class="mini-select flex-1"
-            onchange="renderNotesArchive()"
-          >
-            <option value="all" selected>Все посты</option>
-            <option value="Общее">Общее (мойка)</option>
-            <option value="Бокс 1">Бокс 1</option>
-            <option value="Бокс 2">Бокс 2</option>
-            <option value="Бокс 3">Бокс 3</option>
-            <option value="Бокс 4">Бокс 4</option>
-            <option value="Бокс 5">Бокс 5</option>
-            <option value="Пилосос">Пилосос</option>
-            <option value="Терминал / Касса">Терминал / Касса</option>
-          </select>
-        </div>
-        <div class="filter-row filter-row-center">
-          <input
-            type="date"
-            id="arch-date"
-            class="mini-select flex-1"
-            onchange="renderNotesArchive()"
-          />
-          <button
-            class="logout-btn btn-link-blue"
-            onclick="resetNotesArchiveFilters()"
-          >
-            Сбросить дату
-          </button>
-        </div>
-      </div>
       <div id="notes-archive-list"></div>
     </div>
   </div>
