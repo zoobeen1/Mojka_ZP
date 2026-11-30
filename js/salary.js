@@ -31,71 +31,39 @@ function formatShortCellDate(isoStr) {
   return isoStr || "—";
 }
 
-// Построение отчёта по выплатам ЗП в разрезе недель (строка появляется только при наличии выплаты)
-function buildDynamicWeeklyTable(employees, calendar, payments) {
+// Построение отчёта по выплатам ЗП в разрезе недель (строго на основе таблицы выплат)
+function buildDynamicWeeklyTable(employees, payments) {
+  const empMap = {};
+  (employees || []).forEach((e) => (empMap[String(e.id).trim()] = e.name));
+
+  // Берём актуальную ставку из первой заполненной смены календаря или шаблона (по умолчанию 750)
+  const baseRate =
+    Number((APP_DATA?.calendar || []).find((c) => c.rate > 0)?.rate) ||
+    Number((APP_DATA?.template || []).find((t) => t.rate > 0)?.rate) ||
+    750;
+
   const weeksMap = {};
 
-  (employees || []).forEach((emp) => {
-    const eid = String(emp.id).trim();
+  (payments || []).forEach((p) => {
+    if (!p.date || !p.empId) return;
+    const monIso = getMondayIsoForDate(p.date);
+    const eid = String(p.empId).trim();
+    if (!monIso || !eid) return;
 
-    // Все отработанные смены сотрудника по порядку дат
-    const empShifts = (calendar || [])
-      .filter(
-        (c) =>
-          String(c.empId).trim() === eid && c.status === "Отработано" && c.date
-      )
-      .slice()
-      .sort((a, b) => a.date.localeCompare(b.date));
+    if (!weeksMap[monIso]) weeksMap[monIso] = {};
+    if (!weeksMap[monIso][eid]) {
+      weeksMap[monIso][eid] = {
+        empName: empMap[eid] || eid,
+        paid: 0,
+        payDates: [],
+      };
+    }
 
-    // Группируем выплаты этого сотрудника по неделям (по понедельнику)
-    const empPaysByWeek = {};
-    (payments || []).forEach((p) => {
-      if (String(p.empId).trim() !== eid || !p.date) return;
-      const monIso = getMondayIsoForDate(p.date);
-      if (!monIso) return;
-      if (!empPaysByWeek[monIso]) {
-        empPaysByWeek[monIso] = { paid: 0, payDates: [] };
-      }
-      empPaysByWeek[monIso].paid += Number(p.amount) || 0;
-      const shortD = formatShortCellDate(p.date);
-      if (shortD !== "—" && !empPaysByWeek[monIso].payDates.includes(shortD)) {
-        empPaysByWeek[monIso].payDates.push(shortD);
-      }
-    });
-
-    const payWeeks = Object.keys(empPaysByWeek).sort();
-    let shiftCursor = 0;
-
-    payWeeks.forEach((monIso, wIdx) => {
-      const pInfo = empPaysByWeek[monIso];
-      const nextMonIso = payWeeks.at(wIdx + 1) || "9999-12-31";
-      let coveredShifts = 0;
-      let coveredEarned = 0;
-
-      // Забираем все неоплаченные смены до следующей выплаты, пока не покроем сумму текущей выплаты
-      while (shiftCursor < empShifts.length) {
-        const sh = empShifts.at(shiftCursor);
-        if (sh.date >= nextMonIso) break;
-
-        const shMon = getMondayIsoForDate(sh.date);
-        const needMoreForPay = coveredEarned < pInfo.paid;
-        if (shMon <= monIso || needMoreForPay) {
-          coveredShifts += 1;
-          coveredEarned += Number(sh.rate) || 0;
-          shiftCursor += 1;
-        } else {
-          break;
-        }
-      }
-
-      if (!weeksMap[monIso]) weeksMap[monIso] = [];
-      weeksMap[monIso].push({
-        empName: emp.name,
-        shifts: coveredShifts,
-        paid: pInfo.paid,
-        payDates: pInfo.payDates,
-      });
-    });
+    weeksMap[monIso][eid].paid += Number(p.amount) || 0;
+    const shortD = formatShortCellDate(p.date);
+    if (shortD !== "—" && !weeksMap[monIso][eid].payDates.includes(shortD)) {
+      weeksMap[monIso][eid].payDates.push(shortD);
+    }
   });
 
   const sortedWeeks = Object.keys(weeksMap).sort().reverse();
@@ -106,12 +74,19 @@ function buildDynamicWeeklyTable(employees, calendar, payments) {
   let rowsHtml = "";
   sortedWeeks.forEach((monIso) => {
     const shortMon = formatShortCellDate(monIso);
-    weeksMap[monIso].forEach((row) => {
+    (employees || []).forEach((emp) => {
+      const row = weeksMap[monIso][String(emp.id).trim()];
+      if (!row) return;
+      const rawShifts = row.paid / baseRate;
+      const shiftsLabel = Number.isInteger(rawShifts)
+        ? rawShifts
+        : rawShifts.toFixed(1);
+
       rowsHtml += `
         <tr>
           <td><b>${shortMon}</b></td>
           <td>${row.empName}</td>
-          <td>${row.shifts}</td>
+          <td>${shiftsLabel}</td>
           <td>${row.paid}</td>
           <td>${row.payDates.length ? row.payDates.join(", ") : "—"}</td>
         </tr>
@@ -270,7 +245,6 @@ function renderSalary(data) {
 
     document.getElementById("summary-list").innerHTML = buildDynamicWeeklyTable(
       employees,
-      calendar,
       payments
     );
   }
