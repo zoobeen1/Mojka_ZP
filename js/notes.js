@@ -15,38 +15,28 @@ function buildNoteCardHtml(n, canClose) {
   const isInfo = n.status === "Инфо";
   const clickable = canClose && !isInfo;
 
-  let badgeStyle = "background:#fee2e2;color:#b91c1c;";
+  let badgeClass = "is-warn";
   let badgeText = "⚠️ Требует внимания";
   if (isDone) {
-    badgeStyle = "background:#dcfce7;color:#15803d;";
+    badgeClass = "is-done";
     badgeText = "✅ Решено";
   } else if (isInfo) {
-    badgeStyle = "background:#dbeafe;color:#1d4ed8;";
+    badgeClass = "is-info";
     badgeText = "ℹ️ Инфо";
   }
 
   return `
-    <div class="log-row" style="padding:10px 8px;border-radius:10px;${
-      clickable ? "cursor:pointer;" : ""
-    }${isDone ? "opacity:0.75;background:#f8fafc;" : ""}" ${
-    clickable ? `onclick="toggleNoteStatus(${n.row}, ${!isDone})"` : ""
-  }>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px;">
+    <div class="note-card ${clickable ? "u-clickable" : ""} ${
+    isDone ? "is-done" : ""
+  }" ${clickable ? `onclick="toggleNoteStatus(${n.row}, ${!isDone})"` : ""}>
+      <div class="u-between u-mb-sm">
         <span class="log-meta">${formatHumanDate(n.date)} · <b>${
     n.target
   }</b> (${n.who})</span>
-        <span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:8px;white-space:nowrap;${badgeStyle}">${badgeText}</span>
+        <span class="note-badge ${badgeClass}">${badgeText}</span>
       </div>
-      <div style="font-size:14px;font-weight:600;${
-        isDone
-          ? "text-decoration:line-through;color:#64748b;"
-          : "color:#0f172a;"
-      }">${n.text}</div>
-      ${
-        n.resolution
-          ? `<div style="margin-top:6px;padding:6px 8px;background:#dcfce7;color:#14532d;border-radius:8px;font-size:12px;font-weight:600;">🛠️ ${n.resolution}</div>`
-          : ""
-      }
+      <div class="note-text ${isDone ? "is-done" : ""}">${n.text}</div>
+      ${n.resolution ? `<div class="note-res">🛠️ ${n.resolution}</div>` : ""}
     </div>
   `;
 }
@@ -57,8 +47,8 @@ function renderNotes() {
   const canAdd = Boolean(APP_DATA.perms.add_notes);
   const canClose = Boolean(APP_DATA.perms.close_notes);
 
-  const addPanel = document.getElementById("note-add-panel");
-  if (addPanel) addPanel.classList.toggle("hidden", !canAdd);
+  const addBox = document.getElementById("note-add-box");
+  if (addBox) addBox.classList.toggle("hidden", !canAdd);
 
   const allNotes = (APP_DATA.notes || []).slice().reverse();
   const activeIssues = allNotes.filter((n) => n.status === "Активно");
@@ -67,24 +57,15 @@ function renderNotes() {
     .slice(0, 5);
   const combined = activeIssues.concat(otherRecent);
 
-  const countBadge = document.getElementById("notes-active-count");
-  if (countBadge) {
-    countBadge.textContent = activeIssues.length
-      ? `Открытых проблем: ${activeIssues.length}`
-      : "Все проблемы решены";
-  }
-
   const box = document.getElementById("notes-recent-list");
   if (!combined.length) {
-    box.innerHTML =
-      "<div style='color:#64748b;font-size:14px;'>Записей пока нет</div>";
+    box.innerHTML = '<div class="u-muted txt-sm">Записей пока нет</div>';
   } else {
     box.innerHTML = combined
       .map((n) => buildNoteCardHtml(n, canClose))
       .join("");
   }
 
-  // Если сейчас открыт экран архива — обновляем и его тоже
   if (
     !document.getElementById("notes-archive-view").classList.contains("hidden")
   ) {
@@ -96,17 +77,15 @@ function renderNotes() {
 function renderNotesArchive() {
   if (!APP_DATA) return;
   const canClose = Boolean(APP_DATA.perms.close_notes);
-  const stFilter = document.getElementById("arch-status").value;
-  const targetFilter = document.getElementById("arch-target").value;
-  const dateFilter = document.getElementById("arch-date").value;
+  const stFilter = document.getElementById("filter-note-status").value;
+  const targetFilter = document.getElementById("filter-note-target").value;
+  const dateFilter = document.getElementById("filter-note-date").value;
 
   const filtered = (APP_DATA.notes || [])
     .slice()
     .reverse()
     .filter((n) => {
-      if (stFilter === "active" && n.status !== "Активно") return false;
-      if (stFilter === "info" && n.status !== "Инфо") return false;
-      if (stFilter === "done" && n.status !== "Решено") return false;
+      if (stFilter !== "all" && n.status !== stFilter) return false;
       if (targetFilter !== "all" && n.target !== targetFilter) return false;
       if (dateFilter && n.date !== dateFilter) return false;
       return true;
@@ -115,15 +94,15 @@ function renderNotesArchive() {
   const box = document.getElementById("notes-archive-list");
   if (!filtered.length) {
     box.innerHTML =
-      "<div style='color:#64748b;font-size:14px;'>По выбранным фильтрам записей не найдено</div>";
+      '<div class="u-muted txt-sm">По выбранным фильтрам записей не найдено</div>';
     return;
   }
   box.innerHTML = filtered.map((n) => buildNoteCardHtml(n, canClose)).join("");
 }
 
 // Сброс фильтра по конкретной дате в архиве заметок
-function resetNotesArchiveFilters() {
-  document.getElementById("arch-date").value = "";
+function clearNotesDateFilter() {
+  document.getElementById("filter-note-date").value = "";
   renderNotesArchive();
 }
 
@@ -136,7 +115,7 @@ async function addNote() {
 
   if (!text) return alert("Введите текст заметки");
 
-  const btn = document.getElementById("btn-add-note");
+  const btn = document.querySelector("#note-add-box button");
   if (btn) btn.disabled = true;
   document.getElementById("loader").style.display = "block";
 
