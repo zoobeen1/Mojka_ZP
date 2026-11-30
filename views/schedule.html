@@ -3,7 +3,7 @@
   <div id="sched-main-view">
     <div id="schedule-list"></div>
     <button
-      class="u-btn u-btn--soft u-btn--full u-mt-sm no-print"
+      class="u-btn u-btn--soft u-btn--full no-print"
       onclick="toggleSchedSub('weeks')"
     >
       📊 Отчёт по отработанным неделям
@@ -11,24 +11,21 @@
   </div>
 
   <div id="sched-weeks-view" class="hidden">
-    <div class="u-flex u-gap-sm u-mb-md no-print">
-      <button
-        class="u-btn u-btn--soft u-flex-1"
-        onclick="toggleSchedSub('main')"
-      >
+    <div class="u-row u-mb-md no-print">
+      <button class="u-btn u-btn--gray u-grow" onclick="toggleSchedSub('main')">
         ← Назад к графику
       </button>
-      <button class="u-btn u-btn--blue u-flex-1" onclick="window.print()">
+      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
         🖨 Печать
       </button>
     </div>
 
-    <div class="u-card">
+    <div class="panel">
       <div class="u-between u-mb-md">
-        <h3 class="u-title u-mb-0">Отработанные недели</h3>
+        <h3 class="u-title">Отработанные недели</h3>
         <select
           id="sched-week-filter"
-          class="u-input u-w-auto u-mb-0"
+          class="u-input u-input--sm"
           onchange="renderWeeklyScheduleReport()"
         ></select>
       </div>
@@ -41,20 +38,20 @@
 
   <!-- Персональный отчёт выработки сотрудника (по клику на имя из отчёта недель) -->
   <div id="sched-emp-view" class="hidden">
-    <div class="u-flex u-gap-sm u-mb-md no-print">
+    <div class="u-row u-mb-md no-print">
       <button
-        class="u-btn u-btn--soft u-flex-1"
+        class="u-btn u-btn--gray u-grow"
         onclick="toggleSchedSub('weeks')"
       >
         ← К неделям
       </button>
-      <button class="u-btn u-btn--blue u-flex-1" onclick="window.print()">
+      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
         🖨 Печать
       </button>
     </div>
 
-    <div class="u-card">
-      <h3 class="u-title" id="emp-rep-title">Выработка сотрудника</h3>
+    <div class="panel">
+      <h3 class="u-title u-mb-md" id="emp-rep-title">Выработка сотрудника</h3>
 
       <div class="seg-bar u-mb-md no-print">
         <button
