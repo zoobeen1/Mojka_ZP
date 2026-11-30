@@ -141,7 +141,7 @@ async function loadData(silent = false) {
     }
   } catch (err) {
     if (!silent) {
-      alert("Ошибка связи с сервером. Проверьте интернет.");
+      alert("Ошибка: " + (err?.message || err));
     }
   } finally {
     IS_SYNCING = false;
