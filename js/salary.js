@@ -1,4 +1,4 @@
-// Переключение экранов внутри вкладки З/П (главная, отчёт за неделю, динамический отчёт за месяц)
+// Переключение экранов внутри вкладки З/П (главная, отчёт по выплатам за неделю, динамический отчёт за месяц)
 function showFinSub(sub) {
   document.getElementById("fin-main").classList.add("hidden");
   document.getElementById("fin-weekly").classList.add("hidden");
@@ -20,12 +20,7 @@ function getMondayIsoForDate(isoStr) {
   return `${y}-${m}-${day}`;
 }
 
-// Получение ISO-даты понедельника текущей недели
-function getCurrentMondayIso() {
-  return getMondayIsoForDate(getLocalToday());
-}
-
-// Преобразование ISO-даты ("2026-11-30") в короткий вид "30.11"
+// Преобразование ISO-даты ("2026-11-23") в короткий вид "23.11"
 function formatShortCellDate(isoStr) {
   const parts = String(isoStr || "")
     .trim()
@@ -36,66 +31,93 @@ function formatShortCellDate(isoStr) {
   return isoStr || "—";
 }
 
-// Динамическое построение отчёта по неделям из реальных отработанных смен и выплат
+// Построение отчёта по выплатам ЗП в разрезе недель (строка появляется только при наличии выплаты)
 function buildDynamicWeeklyTable(employees, calendar, payments) {
-  const curMonIso = getCurrentMondayIso();
   const weeksMap = {};
 
-  const ensureSlot = (monIso, empId) => {
-    if (!monIso || monIso > curMonIso) return null;
-    if (!weeksMap[monIso]) weeksMap[monIso] = {};
-    if (!weeksMap[monIso][empId]) {
-      weeksMap[monIso][empId] = { shifts: 0, paid: 0, payDates: [] };
-    }
-    return weeksMap[monIso][empId];
-  };
+  (employees || []).forEach((emp) => {
+    const eid = String(emp.id).trim();
 
-  (calendar || []).forEach((c) => {
-    if (c.status !== "Отработано" || !c.date || !c.empId) return;
-    const monIso = getMondayIsoForDate(c.date);
-    const slot = ensureSlot(monIso, String(c.empId).trim());
-    if (slot) slot.shifts += 1;
-  });
+    // Все отработанные смены сотрудника по порядку дат
+    const empShifts = (calendar || [])
+      .filter(
+        (c) =>
+          String(c.empId).trim() === eid && c.status === "Отработано" && c.date
+      )
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date));
 
-  (payments || []).forEach((p) => {
-    if (!p.date || !p.empId) return;
-    const monIso = getMondayIsoForDate(p.date);
-    const slot = ensureSlot(monIso, String(p.empId).trim());
-    if (slot) {
-      slot.paid += Number(p.amount) || 0;
-      const shortD = formatShortCellDate(p.date);
-      if (shortD !== "—" && !slot.payDates.includes(shortD)) {
-        slot.payDates.push(shortD);
+    // Группируем выплаты этого сотрудника по неделям (по понедельнику)
+    const empPaysByWeek = {};
+    (payments || []).forEach((p) => {
+      if (String(p.empId).trim() !== eid || !p.date) return;
+      const monIso = getMondayIsoForDate(p.date);
+      if (!monIso) return;
+      if (!empPaysByWeek[monIso]) {
+        empPaysByWeek[monIso] = { paid: 0, payDates: [] };
       }
-    }
+      empPaysByWeek[monIso].paid += Number(p.amount) || 0;
+      const shortD = formatShortCellDate(p.date);
+      if (shortD !== "—" && !empPaysByWeek[monIso].payDates.includes(shortD)) {
+        empPaysByWeek[monIso].payDates.push(shortD);
+      }
+    });
+
+    const payWeeks = Object.keys(empPaysByWeek).sort();
+    let shiftCursor = 0;
+
+    payWeeks.forEach((monIso, wIdx) => {
+      const pInfo = empPaysByWeek[monIso];
+      const nextMonIso = payWeeks.at(wIdx + 1) || "9999-12-31";
+      let coveredShifts = 0;
+      let coveredEarned = 0;
+
+      // Забираем все неоплаченные смены до следующей выплаты, пока не покроем сумму текущей выплаты
+      while (shiftCursor < empShifts.length) {
+        const sh = empShifts.at(shiftCursor);
+        if (sh.date >= nextMonIso) break;
+
+        const shMon = getMondayIsoForDate(sh.date);
+        const needMoreForPay = coveredEarned < pInfo.paid;
+        if (shMon <= monIso || needMoreForPay) {
+          coveredShifts += 1;
+          coveredEarned += Number(sh.rate) || 0;
+          shiftCursor += 1;
+        } else {
+          break;
+        }
+      }
+
+      if (!weeksMap[monIso]) weeksMap[monIso] = [];
+      weeksMap[monIso].push({
+        empName: emp.name,
+        shifts: coveredShifts,
+        paid: pInfo.paid,
+        payDates: pInfo.payDates,
+      });
+    });
   });
 
   const sortedWeeks = Object.keys(weeksMap).sort().reverse();
   if (!sortedWeeks.length) {
-    return '<div class="u-muted txt-sm">Пока нет отработанных недель</div>';
+    return '<div class="u-muted txt-sm">Пока нет выплат по неделям</div>';
   }
 
   let rowsHtml = "";
   sortedWeeks.forEach((monIso) => {
     const shortMon = formatShortCellDate(monIso);
-    (employees || []).forEach((emp) => {
-      const slot = weeksMap[monIso][String(emp.id).trim()];
-      if (!slot || (slot.shifts === 0 && slot.paid === 0)) return;
+    weeksMap[monIso].forEach((row) => {
       rowsHtml += `
         <tr>
           <td><b>${shortMon}</b></td>
-          <td>${emp.name}</td>
-          <td>${slot.shifts}</td>
-          <td>${slot.paid}</td>
-          <td>${slot.payDates.length ? slot.payDates.join(", ") : "—"}</td>
+          <td>${row.empName}</td>
+          <td>${row.shifts}</td>
+          <td>${row.paid}</td>
+          <td>${row.payDates.length ? row.payDates.join(", ") : "—"}</td>
         </tr>
       `;
     });
   });
-
-  if (!rowsHtml) {
-    return '<div class="u-muted txt-sm">Пока нет отработанных недель</div>';
-  }
 
   return `
     <div class="table-wrap">
