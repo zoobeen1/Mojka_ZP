@@ -1,39 +1,37 @@
+<!-- Раздел 2: Касса и боксы -->
 <div id="mode-cash">
+  <!-- Главный экран кассы -->
   <div id="cash-main-view">
-    <div class="panel no-print hidden" id="cash-add-box">
-      <div class="u-row">
-        <button
-          class="u-btn u-btn--green u-btn--sm u-grow"
-          onclick="openCashModal()"
-        >
-          ➕ Сбор с боксов
-        </button>
-        <button
-          class="u-btn u-btn--soft u-btn--sm u-grow"
-          onclick="openExpModal()"
-        >
-          🧾 Расход / Терминал
-        </button>
-      </div>
+    <div class="u-row u-mb-md no-print" id="cash-add-btns">
+      <button class="u-btn u-btn--green u-grow" onclick="openCashModal()">
+        ➕ Сбор с боксов
+      </button>
+      <button class="u-btn u-btn--blue u-grow" onclick="openExpModal()">
+        🧾 Расход / Терминал
+      </button>
     </div>
 
     <div class="panel">
-      <div class="u-between u-mb-sm">
+      <div class="u-between u-mb-md">
         <h3 class="u-title">Сводка и расчет</h3>
-        <div class="u-row no-print">
+        <div class="u-row">
           <select
             id="cash-period"
             class="u-input u-input--sm"
             onchange="renderCashStats()"
           >
-            <option value="pending" selected>К отправке (Ожидает)</option>
+            <option value="pending">К отправке (Ожидает)</option>
             <option value="today">Архив: Сегодня</option>
             <option value="week">Архив: Неделя</option>
             <option value="month">Архив: Месяц</option>
             <option value="all">Архив: Всё время</option>
           </select>
-          <button class="u-btn u-btn--blue u-btn--sm" onclick="window.print()">
-            🖨️
+          <button
+            class="u-btn u-btn--blue u-btn--sm no-print"
+            onclick="window.print()"
+            title="Распечатать сводку"
+          >
+            🖨
           </button>
         </div>
       </div>
@@ -41,13 +39,12 @@
     </div>
 
     <div class="panel">
-      <h3 id="cash-base-title">Движение по кассе (база 4500 грн)</h3>
+      <h3 class="u-title u-mb-md" id="cash-base-title">
+        Движение по кассе (база 4500 грн)
+      </h3>
       <div id="cash-flow-summary"></div>
-    </div>
-
-    <div class="panel no-print">
       <button
-        class="u-btn u-btn--soft u-btn--full"
+        class="u-btn u-btn--soft u-btn--full u-mt-md no-print"
         onclick="toggleCashSub('dispatches')"
       >
         📤 История отправок
@@ -55,19 +52,20 @@
     </div>
   </div>
 
-  <!-- СПИСОК ВСЕХ ОТПРАВОК -->
+  <!-- Экран 2: Список всех проведённых отправок -->
   <div id="cash-dispatches-view" class="hidden">
-    <div class="rep-toolbar no-print">
+    <div class="u-row u-mb-md no-print">
       <button class="u-btn u-btn--gray u-grow" onclick="toggleCashSub('main')">
         ← Назад
       </button>
       <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
-        🖨️ Печать
+        🖨 Печать
       </button>
     </div>
-    <div class="panel print-area">
-      <h3>История отправок</h3>
-      <div class="u-hint u-mb-sm">
+
+    <div class="panel">
+      <h3 class="u-title">История отправок</h3>
+      <div class="u-hint u-mb-md">
         Нажмите на отправку, чтобы увидеть полный расклад по боксам и
         компенсациям
       </div>
@@ -75,9 +73,9 @@
     </div>
   </div>
 
-  <!-- ДЕТАЛИЗАЦИЯ КОНКРЕТНОЙ ОТПРАВКИ -->
+  <!-- Экран 3: Детализация конкретной отправки -->
   <div id="cash-dispatch-detail-view" class="hidden">
-    <div class="rep-toolbar no-print">
+    <div class="u-row u-mb-md no-print">
       <button
         class="u-btn u-btn--gray u-grow"
         onclick="toggleCashSub('dispatches')"
@@ -85,11 +83,12 @@
         ← К списку отправок
       </button>
       <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
-        🖨️ Печать
+        🖨 Печать
       </button>
     </div>
-    <div class="panel print-area">
-      <h3 id="disp-detail-title">Отправка</h3>
+
+    <div class="panel">
+      <h3 class="u-title u-mb-md" id="disp-detail-title">Отправка</h3>
       <div id="disp-detail-box"></div>
     </div>
   </div>
