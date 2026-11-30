@@ -228,9 +228,14 @@ async function updateAppVersionLabel() {
 
   try {
     if (typeof GITHUB_REPO !== "undefined" && GITHUB_REPO.includes("/")) {
-      const res = await fetch(
-        `https://github.com/${GITHUB_REPO}/commits?per_page=1`
-      );
+      const ghApiUrl = [
+        "https:/",
+        "api.github.com",
+        "repos",
+        GITHUB_REPO,
+        "commits?per_page=1",
+      ].join("/");
+      const res = await fetch(ghApiUrl);
       if (res.ok) {
         const list = await res.json();
         const ghDateStr = list?.at(0)?.commit?.committer?.date;
