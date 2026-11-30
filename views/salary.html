@@ -1,58 +1,72 @@
 <div id="mode-fin">
+  <!-- Главный экран З/П: долги, выплата, кнопки отчётов -->
   <div id="fin-main">
     <div class="panel">
-      <h3>Текущие долги (грн)</h3>
+      <h3 class="u-title u-mb-md">Текущие долги (грн)</h3>
       <div id="balance-list"></div>
     </div>
 
-    <div class="panel hidden" id="payment-card">
-      <h3>Выплата зарплаты</h3>
-      <select id="pay-emp" class="field"></select>
-      <input type="date" id="pay-date" class="field" />
+    <div class="panel" id="payment-card">
+      <h3 class="u-title u-mb-md">Выплата зарплаты</h3>
+      <select id="pay-emp" class="u-input u-mb-md"></select>
+      <input type="date" id="pay-date" class="u-input u-mb-md" />
       <input
         type="number"
         id="pay-amount"
-        class="field"
+        class="u-input u-mb-md"
         placeholder="Сумма, грн"
+        inputmode="numeric"
       />
-      <button class="btn-primary" onclick="addPayment()">Выплатить</button>
+      <button class="u-btn u-btn--green u-btn--full" onclick="addPayment()">
+        Выплатить
+      </button>
     </div>
 
-    <div class="rep-grid">
-      <button class="btn-outline" onclick="showFinSub('weekly')">
+    <div class="u-row">
+      <button class="u-btn u-btn--soft u-grow" onclick="showFinSub('weekly')">
         📅 Отчёт за неделю
       </button>
-      <button class="btn-outline" onclick="showFinSub('monthly')">
+      <button class="u-btn u-btn--soft u-grow" onclick="showFinSub('monthly')">
         📆 Отчёт за месяц
       </button>
     </div>
   </div>
 
+  <!-- Экран 2: Отчёт за неделю -->
   <div id="fin-weekly" class="hidden">
-    <div class="rep-toolbar">
-      <button class="btn-back" onclick="showFinSub('main')">← Назад</button>
-      <button class="btn-print" onclick="window.print()">🖨️ Печать</button>
+    <div class="u-row u-mb-md no-print">
+      <button class="u-btn u-btn--gray u-grow" onclick="showFinSub('main')">
+        ← Назад
+      </button>
+      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
+        🖨 Печать
+      </button>
     </div>
-    <div class="panel print-area">
-      <h3>Отчёт за неделю</h3>
+
+    <div class="panel">
+      <h3 class="u-title u-mb-md">Отчёт за неделю</h3>
       <div id="summary-list"></div>
     </div>
   </div>
 
+  <!-- Экран 3: Отчёт за месяц -->
   <div id="fin-monthly" class="hidden">
-    <div class="rep-toolbar">
-      <button class="btn-back" onclick="showFinSub('main')">← Назад</button>
-      <button class="btn-print" onclick="window.print()">🖨️ Печать</button>
+    <div class="u-row u-mb-md no-print">
+      <button class="u-btn u-btn--gray u-grow" onclick="showFinSub('main')">
+        ← Назад
+      </button>
+      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
+        🖨 Печать
+      </button>
     </div>
-    <div class="panel print-area">
-      <div class="panel-head">
-        <h3 class="panel-title">Отчёт за месяц</h3>
-        <select
-          id="fin-month-select"
-          class="mini-select no-print"
-          onchange="renderDynamicMonthly()"
-        ></select>
-      </div>
+
+    <div class="panel">
+      <h3 class="u-title u-mb-md">Отчёт за месяц</h3>
+      <select
+        id="fin-month-select"
+        class="u-input u-mb-md no-print"
+        onchange="renderDynamicMonthly()"
+      ></select>
       <div id="monthly-list"></div>
     </div>
   </div>
