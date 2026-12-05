@@ -1,9 +1,18 @@
-// Переключение экранов внутри вкладки З/П (главная, отчёт по выплатам за неделю, динамический отчёт за месяц)
+let FIN_WEEK_RETURN_TO = "main";
+let FIN_WEEK_ALERT_TIMER = null;
+
+// Переключение экранов внутри вкладки З/П (главная, сводная, детальная неделя, месяц)
 function showFinSub(sub) {
   document.getElementById("fin-main").classList.add("hidden");
   document.getElementById("fin-weekly").classList.add("hidden");
+  document.getElementById("fin-week-detail").classList.add("hidden");
   document.getElementById("fin-monthly").classList.add("hidden");
   document.getElementById(`fin-${sub}`).classList.remove("hidden");
+
+  if (sub === "weekly") {
+    const alertBox = document.getElementById("fin-weekly-alert");
+    if (alertBox) alertBox.classList.add("hidden");
+  }
   if (sub === "monthly") initDynamicMonthly();
 }
 
@@ -20,11 +29,15 @@ function getMondayIsoForDate(isoStr) {
   return `${y}-${m}-${day}`;
 }
 
+// Проверка, закрыта ли неделя (закрытой считается неделя, чей понедельник строго раньше понедельника текущей недели)
+function isWeekClosed(monIso) {
+  const curMonIso = getMondayIsoForDate(getLocalToday());
+  return Boolean(monIso && curMonIso && monIso < curMonIso);
+}
+
 // Преобразование ISO-даты ("2026-11-23") в короткий вид "23.11"
 function formatShortCellDate(isoStr) {
-  const parts = String(isoStr || "")
-    .trim()
-    .split("-");
+  const parts = String(isoStr || "").trim().split("-");
   if (parts.length === 3) {
     return `${String(Number(parts.at(2))).padStart(2, "0")}.${parts.at(1)}`;
   }
@@ -53,12 +66,7 @@ function computePaidShiftsMap(employees, calendar, payments) {
   (employees || []).forEach((emp) => {
     const eid = String(emp.id).trim();
     const rateQueue = (calendar || [])
-      .filter(
-        (c) =>
-          String(c.empId).trim() === eid &&
-          c.status === "Отработано" &&
-          Number(c.rate) > 0
-      )
+      .filter((c) => String(c.empId).trim() === eid && c.status === "Отработано" && Number(c.rate) > 0)
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((c) => Number(c.rate));
@@ -66,9 +74,7 @@ function computePaidShiftsMap(employees, calendar, payments) {
     const empPays = (payments || [])
       .filter((p) => String(p.empId).trim() === eid && p.date)
       .slice()
-      .sort(
-        (a, b) => a.date.localeCompare(b.date) || Number(a.row) - Number(b.row)
-      );
+      .sort((a, b) => a.date.localeCompare(b.date) || Number(a.row) - Number(b.row));
 
     let qIdx = 0;
     let partialRem = 0;
@@ -125,7 +131,7 @@ function formatShiftsCount(val) {
   return Number.isInteger(rounded) ? rounded : rounded.toFixed(1);
 }
 
-// Построение отчёта по выплатам ЗП в разрезе недель (строго на основе таблицы выплат)
+// Построение таблицы "Сводная выплат" с кликабельной датой недели для перехода в детальный лист
 function buildDynamicWeeklyTable(employees, calendar, payments) {
   const empMap = {};
   (employees || []).forEach((e) => (empMap[String(e.id).trim()] = e.name));
@@ -164,12 +170,15 @@ function buildDynamicWeeklyTable(employees, calendar, payments) {
   let rowsHtml = "";
   sortedWeeks.forEach((monIso) => {
     const shortMon = formatShortCellDate(monIso);
+    const closed = isWeekClosed(monIso);
+    const dateClass = closed ? "u-blue u-bold u-clickable" : "u-muted u-bold u-clickable";
+
     (employees || []).forEach((emp) => {
       const row = weeksMap[monIso][String(emp.id).trim()];
       if (!row) return;
       rowsHtml += `
-        <tr>
-          <td><b>${shortMon}</b></td>
+        <tr class="u-clickable" onclick="openFinWeekDetail('${monIso}', 'weekly')">
+          <td><span class="${dateClass}">${shortMon}</span></td>
           <td>${row.empName}</td>
           <td>${formatShiftsCount(row.shifts)}</td>
           <td>${row.paid}</td>
@@ -192,6 +201,182 @@ function buildDynamicWeeklyTable(employees, calendar, payments) {
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+// Открытие детального отчёта за неделю (из главного меню или по клику из Сводной с защитой незакрытой недели)
+function openFinWeekDetail(targetMonIso, returnTo) {
+  if (targetMonIso && !isWeekClosed(targetMonIso)) {
+    const alertBox = document.getElementById("fin-weekly-alert");
+    if (alertBox) {
+      alertBox.textContent =
+        "⏳ Эта неделя ещё не закрыта! Детальный отчёт сформируется после воскресенья.";
+      alertBox.classList.remove("hidden");
+      if (FIN_WEEK_ALERT_TIMER) clearTimeout(FIN_WEEK_ALERT_TIMER);
+      FIN_WEEK_ALERT_TIMER = setTimeout(() => {
+        alertBox.classList.add("hidden");
+      }, 4500);
+    }
+    return;
+  }
+
+  FIN_WEEK_RETURN_TO = returnTo || "main";
+  showFinSub("week-detail");
+  initDynamicWeekDetail(targetMonIso);
+}
+
+// Возврат из детального недельного отчёта обратно в Сводную или на главный экран З/П
+function backFromFinWeekDetail() {
+  showFinSub(FIN_WEEK_RETURN_TO === "weekly" ? "weekly" : "main");
+}
+
+// Заполнение списка только закрытых (полностью завершённых) недель для детального отчёта
+function initDynamicWeekDetail(preselectMonIso) {
+  if (!APP_DATA) return;
+  const weeksSet = new Set();
+
+  (APP_DATA.calendar || []).forEach((c) => {
+    if (c.date) {
+      const m = getMondayIsoForDate(c.date);
+      if (isWeekClosed(m)) weeksSet.add(m);
+    }
+  });
+  (APP_DATA.payments || []).forEach((p) => {
+    if (p.date) {
+      const m = getMondayIsoForDate(p.date);
+      if (isWeekClosed(m)) weeksSet.add(m);
+    }
+  });
+
+  const sortedWeeks = Array.from(weeksSet).sort().reverse();
+  const sel = document.getElementById("fin-week-select");
+
+  if (!sortedWeeks.length) {
+    sel.innerHTML = `<option value="">Нет закрытых недель</option>`;
+    document.getElementById("week-detail-list").innerHTML =
+      '<div class="u-muted txt-sm">⏳ Закрытых недель пока нет</div>';
+    return;
+  }
+
+  sel.innerHTML = sortedWeeks
+    .map((monIso) => {
+      const p = monIso.split("-");
+      const label = `Неделя от ${Number(p.at(2))}.${p.at(1)}.${p.at(0)}`;
+      const selected = monIso === preselectMonIso ? "selected" : "";
+      return `<option value="${monIso}" ${selected}>${label}</option>`;
+    })
+    .join("");
+
+  renderDynamicWeekDetail();
+}
+
+// Построение единого листа закрытой недели: кто когда отработал (начислено) и кто когда получил (выплачено)
+function renderDynamicWeekDetail() {
+  const monIso = document.getElementById("fin-week-select").value;
+  const box = document.getElementById("week-detail-list");
+  if (!monIso || !APP_DATA) return;
+
+  if (!isWeekClosed(monIso)) {
+    box.innerHTML =
+      '<div class="u-muted txt-sm">⏳ Эта неделя ещё не закрыта!</div>';
+    return;
+  }
+
+  const empMap = {};
+  (APP_DATA.employees || []).forEach((e) => (empMap[String(e.id).trim()] = e.name));
+
+  // Группируем события недели по ключу "YYYY-MM-DD|empId"
+  const eventsMap = {};
+  const ensureEvent = (dateStr, empId) => {
+    const key = `${dateStr}|${empId}`;
+    if (!eventsMap[key]) {
+      const p = dateStr.split("-");
+      const dObj = new Date(Number(p.at(0)), Number(p.at(1)) - 1, Number(p.at(2)));
+      const dow = dObj.getDay() === 0 ? 7 : dObj.getDay();
+      eventsMap[key] = {
+        date: dateStr,
+        dow,
+        empId,
+        empName: empMap[empId] || empId,
+        earned: 0,
+        paid: 0,
+      };
+    }
+    return eventsMap[key];
+  };
+
+  let totalEarned = 0;
+  let totalPaid = 0;
+  let totalShifts = 0;
+
+  (APP_DATA.calendar || []).forEach((c) => {
+    if (!c.date || c.status !== "Отработано") return;
+    if (getMondayIsoForDate(c.date) !== monIso) return;
+    const eid = String(c.empId).trim();
+    const rate = Number(c.rate) || 0;
+    const ev = ensureEvent(c.date, eid);
+    ev.earned += rate;
+    totalEarned += rate;
+    totalShifts += 1;
+  });
+
+  (APP_DATA.payments || []).forEach((p) => {
+    if (!p.date || !p.empId) return;
+    if (getMondayIsoForDate(p.date) !== monIso) return;
+    const eid = String(p.empId).trim();
+    const amt = Number(p.amount) || 0;
+    const ev = ensureEvent(p.date, eid);
+    ev.paid += amt;
+    totalPaid += amt;
+  });
+
+  const sortedEvents = Object.values(eventsMap).sort(
+    (a, b) => a.date.localeCompare(b.date) || a.empName.localeCompare(b.empName)
+  );
+
+  if (!sortedEvents.length) {
+    box.innerHTML =
+      '<div class="u-muted txt-sm">За эту неделю не было ни смен, ни выплат</div>';
+    return;
+  }
+
+  const DAYS_MINI = Array.of("", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс");
+  const rowsHtml = sortedEvents
+    .map((ev) => {
+      const shortD = formatShortCellDate(ev.date);
+      const dowShort = DAYS_MINI.at(ev.dow) || "";
+      return `
+        <tr>
+          <td><b>${shortD}</b> (${dowShort})</td>
+          <td>${ev.empName}</td>
+          <td>${ev.earned > 0 ? ev.earned : "—"}</td>
+          <td>${ev.paid > 0 ? `<b>${ev.paid}</b>` : "—"}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  box.innerHTML = `
+    <div class="table-wrap">
+      <table class="rep-table">
+        <thead>
+          <tr>
+            <th>Дата</th>
+            <th>Сотрудник</th>
+            <th>Начисл.</th>
+            <th>Выпл.</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot>
+          <tr class="u-item--total">
+            <td><b>Итого</b></td>
+            <td><b>${totalShifts} см.</b></td>
+            <td><b>${totalEarned}</b></td>
+            <td><b>${totalPaid}</b></td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   `;
@@ -231,9 +416,7 @@ function initDynamicMonthly() {
   sel.innerHTML = sortedYm
     .map((ym) => {
       const p = ym.split("-");
-      const label = `${MONTHS_FULL.at(Number(p.at(1)) - 1) || p.at(1)} ${p.at(
-        0
-      )}`;
+      const label = `${MONTHS_FULL.at(Number(p.at(1)) - 1) || p.at(1)} ${p.at(0)}`;
       return `<option value="${ym}">${label}</option>`;
     })
     .join("");
@@ -313,7 +496,7 @@ function renderDynamicMonthly() {
     : '<div class="u-muted txt-sm">За этот месяц выплат не было</div>';
 }
 
-// Отрисовка живых долгов по зарплате, формы выплаты и динамического недельного отчёта
+// Отрисовка живых долгов по зарплате, формы выплаты и таблицы Сводная выплат
 function renderSalary(data) {
   const { perms, employees, calendar, payments } = data;
 
