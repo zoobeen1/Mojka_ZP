@@ -23,39 +23,100 @@
     </div>
 
     <div class="u-row">
-      <button class="u-btn u-btn--soft u-grow" onclick="showFinSub('weekly')">
-        📅 Сводная
+      <button
+        class="u-btn u-btn--soft u-grow"
+        onclick="showFinSub('weekly')"
+      >
+        📋 Сводная
       </button>
-      <button class="u-btn u-btn--soft u-grow" onclick="showFinSub('monthly')">
-        📆 Отчёт за месяц
+      <button
+        class="u-btn u-btn--soft u-grow"
+        onclick="openFinWeekDetail('', 'main')"
+      >
+        📅 Отчёт за неделю
       </button>
     </div>
+
+    <button
+      class="u-btn u-btn--soft u-btn--full u-mt-md"
+      onclick="showFinSub('monthly')"
+    >
+      📆 Отчёт за месяц
+    </button>
   </div>
 
-  <!-- Экран 2: Сводная -->
+  <!-- Экран 2: Сводная выплат по неделям -->
   <div id="fin-weekly" class="hidden">
     <div class="u-row u-mb-md no-print">
-      <button class="u-btn u-btn--gray u-grow" onclick="showFinSub('main')">
+      <button
+        class="u-btn u-btn--gray u-grow"
+        onclick="showFinSub('main')"
+      >
         ← Назад
       </button>
-      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
+      <button
+        class="u-btn u-btn--blue u-grow"
+        onclick="window.print()"
+      >
         🖨 Печать
       </button>
     </div>
 
     <div class="panel">
       <h3 class="u-title u-mb-md">Сводная выплат</h3>
+      <div class="u-hint u-mb-sm no-print">
+        Нажмите на дату закрытой недели, чтобы открыть её детальный лист.
+      </div>
+      <div
+        id="fin-weekly-alert"
+        class="hidden u-mb-md no-print"
+        style="padding:10px 12px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:13px;font-weight:700;border:1px solid #fcd34d;"
+      ></div>
       <div id="summary-list"></div>
     </div>
   </div>
 
-  <!-- Экран 3: Отчёт за месяц -->
-  <div id="fin-monthly" class="hidden">
+  <!-- Экран 3: Детальный отчёт за конкретную закрытую неделю (начислено + выплачено) -->
+  <div id="fin-week-detail" class="hidden">
     <div class="u-row u-mb-md no-print">
-      <button class="u-btn u-btn--gray u-grow" onclick="showFinSub('main')">
+      <button
+        class="u-btn u-btn--gray u-grow"
+        onclick="backFromFinWeekDetail()"
+      >
         ← Назад
       </button>
-      <button class="u-btn u-btn--blue u-grow" onclick="window.print()">
+      <button
+        class="u-btn u-btn--blue u-grow"
+        onclick="window.print()"
+      >
+        🖨 Печать
+      </button>
+    </div>
+
+    <div class="panel">
+      <h3 class="u-title u-mb-md">Отчёт за неделю</h3>
+      <select
+        id="fin-week-select"
+        class="u-input u-mb-md no-print"
+        onchange="renderDynamicWeekDetail()"
+      ></select>
+      <div id="week-detail-list"></div>
+    </div>
+  </div>
+
+  <!-- Экран 4: Отчёт за месяц -->
+  <div id="fin-monthly" class="hidden">
+    <div class="u-row u-mb-md no-print">
+      <button
+        class="u-btn u-btn--gray u-grow"
+        onclick="showFinSub('main')"
+      >
+        ← Назад
+      </button>
+      <button
+        class="u-btn u-btn--blue u-grow"
+        onclick="window.print()"
+      >
         🖨 Печать
       </button>
     </div>
