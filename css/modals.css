@@ -144,6 +144,16 @@
   background: #eff6ff;
   box-shadow: inset 0 0 0 2px var(--primary);
 }
+/* Убираем системные стрелки увеличения/уменьшения в числовых ячейках */
+.calc-input::-webkit-outer-spin-button,
+.calc-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.calc-input[type="number"] {
+  -moz-appearance: textfield;
+}
+
 .row-sum {
   font-weight: 800;
   color: var(--text);
