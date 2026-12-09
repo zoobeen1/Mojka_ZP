@@ -7,12 +7,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px;
+  padding: clamp(8px, 1.5vh, 20px);
 }
 .modal-window {
   background: #fff;
   width: 98vw;
-  max-width: 1040px;
+  max-width: 1120px;
   height: auto;
   max-height: 94vh;
   border-radius: 16px;
@@ -31,13 +31,13 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 16px;
+  padding: clamp(10px, 1.5vh, 16px) clamp(14px, 2vw, 22px);
   border-bottom: 1px solid var(--border);
   background: #f8fafc;
 }
 .modal-title {
   font-weight: 800;
-  font-size: 16px;
+  font-size: clamp(16px, 1.4vw, 19px);
 }
 .modal-date-mt {
   margin-top: 4px;
@@ -48,7 +48,7 @@
 }
 
 .modal-body {
-  padding: 10px 12px;
+  padding: clamp(10px, 1.6vh, 18px) clamp(12px, 2vw, 22px);
   overflow: auto;
   flex: 1;
 }
@@ -64,48 +64,60 @@
 }
 
 .modal-foot {
-  padding: 10px 16px;
+  padding: clamp(10px, 1.5vh, 16px) clamp(14px, 2vw, 22px);
   border-top: 1px solid var(--border);
   background: #f8fafc;
 }
 .modal-foot .u-btn {
-  max-width: 340px;
+  max-width: 360px;
   margin: 0 auto;
   display: flex;
 }
 
-/* Таблица калькулятора купюр: ячейки вплотную без скруглений (как в Excel) */
+/* Пропорциональная таблица калькулятора купюр с нижним порогом для мобилки */
 .calc-table {
   width: 100%;
+  min-width: 530px;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 14px;
-  min-width: 540px;
+  font-size: clamp(14px, 1.25vw, 17px);
 }
 .calc-table th {
   background: #eff6ff;
   color: #1e3a8a;
   font-weight: 800;
-  padding: 9px 6px;
+  padding: clamp(8px, 1.4vh, 14px) 4px;
   border: 1px solid #cbd5e1;
   text-align: center;
-  font-size: 14px;
+  font-size: clamp(14px, 1.25vw, 17px);
 }
 .calc-table td {
   border: 1px solid #cbd5e1;
   padding: 0;
   text-align: center;
 }
+.calc-table th:first-child,
+.calc-table td.box-col {
+  width: 14%;
+  min-width: 90px;
+}
+.calc-table th:last-child,
+.calc-table td.row-sum,
+.calc-table td#ctotal-money,
+.calc-table td#ctotal-bills {
+  width: 12%;
+  min-width: 76px;
+}
 .calc-table td.box-col {
   font-weight: 800;
   text-align: left;
-  padding: 8px 10px;
+  padding: clamp(8px, 1.4vh, 14px) clamp(8px, 1.2vw, 14px);
   background: #f8fafc;
   position: sticky;
   left: 0;
   z-index: 2;
-  min-width: 90px;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: clamp(14px, 1.25vw, 17px);
 }
 .box-col.bg-money {
   background: #dcfce7;
@@ -118,11 +130,11 @@
   display: block;
   width: 100%;
   min-width: 52px;
-  padding: 9px 4px;
+  padding: clamp(8px, 1.5vh, 16px) 2px;
   border: none;
   border-radius: 0;
   text-align: center;
-  font-size: 16px;
+  font-size: clamp(15px, 1.4vw, 19px);
   font-weight: 700;
   background: #fff;
   color: var(--text);
@@ -136,23 +148,22 @@
   font-weight: 800;
   color: var(--text);
   background: #f1f5f9;
-  padding: 8px 6px;
-  min-width: 76px;
-  font-size: 14px;
+  padding: clamp(8px, 1.4vh, 14px) 6px;
+  font-size: clamp(14px, 1.3vw, 18px);
 }
 .tot-money td {
   background: #dcfce7;
   color: #14532d;
   font-weight: 800;
-  padding: 9px 6px;
-  font-size: 14px;
+  padding: clamp(8px, 1.4vh, 14px) 4px;
+  font-size: clamp(14px, 1.3vw, 18px);
 }
 .tot-bills td {
   background: #fef9c3;
   color: #713f12;
   font-weight: 700;
-  padding: 8px 6px;
-  font-size: 13px;
+  padding: clamp(7px, 1.2vh, 12px) 4px;
+  font-size: clamp(13px, 1.15vw, 16px);
 }
 
 /* Строки шаблона расписания (Пн–Вс) */
@@ -173,49 +184,4 @@
   margin-bottom: 0;
   padding: 8px;
   font-size: 14px;
-}
-
-/* Компактный масштаб для монитора ПК (гарантированно влезает по высоте) */
-@media (min-width: 768px) {
-  .modal-overlay {
-    padding: 16px;
-  }
-  .modal-head {
-    padding: 10px 18px;
-  }
-  .modal-body {
-    padding: 12px 18px;
-  }
-  .modal-foot {
-    padding: 10px 18px;
-  }
-  .calc-table {
-    font-size: 14px;
-  }
-  .calc-table th {
-    padding: 7px 6px;
-    font-size: 14px;
-  }
-  .calc-table td.box-col {
-    min-width: 110px;
-    padding: 6px 12px;
-    font-size: 14px;
-  }
-  .calc-input {
-    padding: 6px 4px;
-    font-size: 15px;
-  }
-  .row-sum {
-    min-width: 90px;
-    padding: 6px 8px;
-    font-size: 14px;
-  }
-  .tot-money td {
-    padding: 7px 6px;
-    font-size: 14px;
-  }
-  .tot-bills td {
-    padding: 6px 6px;
-    font-size: 13px;
-  }
 }
