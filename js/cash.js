@@ -28,8 +28,8 @@ function openCashModal() {
   ).join("")}<th>Сумма</th></tr></thead><tbody>`;
   CASH_BOXES.forEach((box, rIdx) => {
     headHtml += `<tr><td class="box-col">${box}</td>`;
-    DENOMS.forEach((d) => {
-      headHtml += `<td><input type="number" min="0" inputmode="numeric" class="calc-input" id="c-${rIdx}-${d}" oninput="recalcCashModal()"></td>`;
+    DENOMS.forEach((d, cIdx) => {
+      headHtml += `<td><input type="number" min="0" inputmode="numeric" class="calc-input" id="c-${rIdx}-${d}" data-r="${rIdx}" data-c="${cIdx}" oninput="recalcCashModal()" onkeydown="handleCashGridKey(event, ${rIdx}, ${cIdx})" onfocus="this.select()"></td>`;
     });
     headHtml += `<td class="row-sum" id="rsum-${rIdx}">0</td></tr>`;
   });
@@ -41,6 +41,58 @@ function openCashModal() {
   ).join("")}<td id="ctotal-bills">0</td></tr></tbody>`;
   tbl.innerHTML = headHtml;
   document.getElementById("cash-modal").classList.remove("hidden");
+
+  const firstInput = tbl.querySelector(".calc-input[data-r='0'][data-c='0']");
+  if (firstInput) setTimeout(() => firstInput.focus(), 50);
+}
+
+// Перемещение фокуса по ячейкам таблицы сбора купюр клавишами Enter, Пробел и стрелками
+function handleCashGridKey(e, r, c) {
+  const maxR = CASH_BOXES.length - 1;
+  const maxC = DENOMS.length - 1;
+  let nextR = r;
+  let nextC = c;
+
+  if (e.key === "ArrowRight") {
+    e.preventDefault();
+    if (c < maxC) nextC = c + 1;
+    else if (r < maxR) {
+      nextR = r + 1;
+      nextC = 0;
+    }
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    if (c > 0) nextC = c - 1;
+    else if (r > 0) {
+      nextR = r - 1;
+      nextC = maxC;
+    }
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    if (r < maxR) nextR = r + 1;
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    if (r > 0) nextR = r - 1;
+  } else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    if (c < maxC) {
+      nextC = c + 1;
+    } else if (r < maxR) {
+      nextR = r + 1;
+      nextC = 0;
+    } else {
+      const saveBtn = document.querySelector("#cash-modal .modal-foot button");
+      if (saveBtn) saveBtn.focus();
+      return;
+    }
+  } else {
+    return;
+  }
+
+  const target = document.querySelector(
+    `#cash-calc-table .calc-input[data-r="${nextR}"][data-c="${nextC}"]`
+  );
+  if (target) target.focus();
 }
 
 // Закрытие окна сбора выручки с боксов
