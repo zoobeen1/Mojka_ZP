@@ -3,10 +3,31 @@ let APP_DATA = null;
 let CURRENT_REV = 0;
 let SYNC_TIMER = null;
 let IS_SYNCING = false;
+let IS_FLUSHING_OUTBOX = false;
+
+const OUTBOX_STORAGE_KEY = "wash_outbox_queue";
 
 let INITIAL_PAGE_TAG = "";
 let LAST_CODE_CHECK_TS = 0;
 const CODE_CHECK_COOLDOWN = 4 * 60 * 1000;
+
+// Чтение локальной очереди неотправленных действий из localStorage
+function getOutboxQueue() {
+  try {
+    const raw = localStorage.getItem(OUTBOX_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// Сохранение локальной очереди неотправленных действий в localStorage
+function saveOutboxQueue(list) {
+  try {
+    localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(list || []));
+  } catch (e) {}
+}
 
 // Форматирование YYYY-MM-DD в компактный вид "24 Ноя"
 function formatHumanDate(isoStr) {
@@ -55,7 +76,7 @@ function isUserBusy() {
 }
 
 // Короткое уведомление в верхней плашке #loader
-function showToast(text, ms = 1800) {
+function showToast(text, ms = 2200) {
   const loader = document.getElementById("loader");
   if (!loader) return;
   loader.textContent = text;
@@ -102,8 +123,7 @@ async function checkAppCodeUpdate(force = false) {
     }
   } catch (e) {}
 }
-
-// Загрузка актуальных данных из Google Таблицы (silent = true для незаметного автообновления)
+// Загрузка актуальных данных из Google Таблицы (с предварительной доотправкой офлайн-очереди)
 async function loadData(silent = false) {
   if (!APP_KEY) {
     APP_KEY = prompt("Введите ваш пароль доступа:");
@@ -122,6 +142,8 @@ async function loadData(silent = false) {
   }
 
   try {
+    await flushOutboxQueue(true);
+
     const res = await fetch(
       `${API_URL}?key=${encodeURIComponent(APP_KEY)}&t=${Date.now()}`
     );
@@ -140,8 +162,13 @@ async function loadData(silent = false) {
       showToast("🔄 Данные обновлены");
     }
   } catch (err) {
+    const qLen = getOutboxQueue().length;
     if (!silent) {
-      alert("Ошибка: " + (err?.message || err));
+      alert(
+        qLen > 0
+          ? `Нет связи с сервером. В очереди на отправку: ${qLen} (отправятся автоматически при появлении сети).`
+          : "Ошибка: " + (err?.message || err)
+      );
     }
   } finally {
     IS_SYNCING = false;
@@ -151,10 +178,18 @@ async function loadData(silent = false) {
   }
 }
 
-// Тихая фоновая проверка: изменилась ли версия данных (rev) на сервере
+// Тихая фоновая проверка: сперва доотправляем очередь, затем проверяем ревизию (rev) на сервере
 async function checkServerUpdates() {
   if (!APP_KEY || !APP_DATA || IS_SYNCING || document.hidden) return;
   if (isUserBusy()) return;
+
+  if (getOutboxQueue().length > 0) {
+    const sentCount = await flushOutboxQueue(false);
+    if (sentCount > 0) {
+      await loadData(true);
+      return;
+    }
+  }
 
   try {
     const res = await fetch(
@@ -170,33 +205,120 @@ async function checkServerUpdates() {
   } catch (e) {}
 }
 
-// Запуск периодической синхронизации данных (раз в 20 сек и при возврате на вкладку)
+// Запуск периодической синхронизации и слушателя восстановления интернета (online)
 function startAutoSync() {
   if (SYNC_TIMER) clearInterval(SYNC_TIMER);
   SYNC_TIMER = setInterval(checkServerUpdates, 20000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) checkServerUpdates();
   });
+  window.addEventListener("online", async () => {
+    const sent = await flushOutboxQueue(false);
+    if (sent > 0) {
+      await loadData(true);
+    }
+  });
 }
 
-// Отправка изменений на сервер с защитой от конфликтов и проверкой свежести кода после сохранения
-async function apiPost(payload) {
-  payload.key = APP_KEY;
+// Отправка одного пакета на сервер по сети
+async function sendRawPayload(payload) {
+  const bodyObj = Object.assign({}, payload, { key: APP_KEY });
   const res = await fetch(API_URL, {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(bodyObj),
   });
-  const data = await res.json();
-  if (data.error) {
-    alert(data.error);
-    await loadData();
+  return await res.json();
+}
+
+// Поочерёдная доотправка всех накопленных в localStorage действий при появлении сети
+async function flushOutboxQueue(quiet = false) {
+  if (IS_FLUSHING_OUTBOX || !APP_KEY) return 0;
+  const queue = getOutboxQueue();
+  if (!queue.length) return 0;
+
+  IS_FLUSHING_OUTBOX = true;
+  let sentCount = 0;
+
+  try {
+    while (true) {
+      const currentQueue = getOutboxQueue();
+      if (!currentQueue.length) break;
+      const item = currentQueue.at(0);
+
+      try {
+        const data = await sendRawPayload(item);
+        if (data.error) {
+          alert(`Отложенное действие отклонено сервером: ${data.error}`);
+        } else if (data.rev) {
+          CURRENT_REV = Number(data.rev);
+        }
+        currentQueue.shift();
+        saveOutboxQueue(currentQueue);
+        sentCount += 1;
+      } catch (netErr) {
+        break;
+      }
+    }
+
+    if (sentCount > 0 && !quiet) {
+      showToast(`✅ Доотправлено из очереди: ${sentCount}`, 2500);
+    }
+  } finally {
+    IS_FLUSHING_OUTBOX = false;
+  }
+
+  return sentCount;
+}
+
+// Отправка изменений на сервер с предварительным сохранением в офлайн-очередь localStorage
+async function apiPost(payload) {
+  const item = Object.assign({}, payload, {
+    reqId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+  });
+
+  const queue = getOutboxQueue();
+  queue.push(item);
+  saveOutboxQueue(queue);
+
+  if (queue.length > 1) {
+    const sent = await flushOutboxQueue(true);
+    if (getOutboxQueue().length === 0) {
+      checkAppCodeUpdate();
+      return true;
+    }
+    if (sent === 0) {
+      alert(
+        `Нет интернета! Действие сохранено в очередь (${
+          getOutboxQueue().length
+        }) и отправится автоматически при восстановлении связи.`
+      );
+      return false;
+    }
+  }
+
+  try {
+    const data = await sendRawPayload(item);
+    const updatedQueue = getOutboxQueue().filter((q) => q.reqId !== item.reqId);
+    saveOutboxQueue(updatedQueue);
+
+    if (data.error) {
+      alert(data.error);
+      await loadData();
+      return false;
+    }
+    if (data.rev) {
+      CURRENT_REV = Number(data.rev);
+    }
+    checkAppCodeUpdate();
+    return true;
+  } catch (err) {
+    console.error(err);
+    const qCount = getOutboxQueue().length;
+    alert(
+      `⚠️ Пропал интернет! Данные НЕ потеряны — они сохранены в очередь (${qCount}) и отправятся автоматически, как только появится сеть.`
+    );
     return false;
   }
-  if (data.rev) {
-    CURRENT_REV = Number(data.rev);
-  }
-  checkAppCodeUpdate();
-  return true;
 }
 
 // Смена пароля текущего пользователя
