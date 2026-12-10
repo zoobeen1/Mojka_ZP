@@ -273,17 +273,29 @@ async function updateAppVersionLabel() {
     verEl.textContent = "Автомойка";
   }
 }
-
-// Инициализация приложения: грузим шаблоны, фиксируем тег сборки, ставим даты, грузим данные и запускаем синхронизацию
+// Инициализация приложения: параллельно грузим шаблоны и свежие данные, мгновенно рисуя кэш
 async function initApp() {
-  await loadViews();
-  await initCodeVersionTag();
+  const viewsPromise = loadViews();
+  initCodeVersionTag();
+
+  await viewsPromise;
+
   const today = getLocalToday();
   document.getElementById("pay-date").value = today;
   document.getElementById("cash-date").value = today;
   document.getElementById("exp-date").value = today;
   document.getElementById("note-date").value = today;
-  await loadData();
+
+  const cached = getCachedAppData();
+  if (cached) {
+    APP_DATA = cached;
+    CURRENT_REV = Number(cached.rev) || 0;
+    renderApp(cached);
+    loadData(false);
+  } else {
+    await loadData(false);
+  }
+
   updateAppVersionLabel();
   startAutoSync();
 }

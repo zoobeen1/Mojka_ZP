@@ -4,11 +4,11 @@ let CURRENT_REV = 0;
 let SYNC_TIMER = null;
 let IS_SYNCING = false;
 let IS_FLUSHING_OUTBOX = false;
-
-const OUTBOX_STORAGE_KEY = "wash_outbox_queue";
-
 let INITIAL_PAGE_TAG = "";
 let LAST_CODE_CHECK_TS = 0;
+
+const OUTBOX_STORAGE_KEY = "wash_outbox_queue";
+const DATA_CACHE_PREFIX = "wash_cached_data_";
 const CODE_CHECK_COOLDOWN = 4 * 60 * 1000;
 
 // Чтение локальной очереди неотправленных действий из localStorage
@@ -21,14 +21,29 @@ function getOutboxQueue() {
     return [];
   }
 }
-
 // Сохранение локальной очереди неотправленных действий в localStorage
 function saveOutboxQueue(list) {
   try {
     localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(list || []));
   } catch (e) {}
 }
-
+// Чтение последних сохранённых данных приложения из localStorage для мгновенного старта
+function getCachedAppData() {
+  if (!APP_KEY) return null;
+  try {
+    const raw = localStorage.getItem(DATA_CACHE_PREFIX + APP_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+// Сохранение свежих данных приложения в localStorage
+function saveCachedAppData(data) {
+  if (!APP_KEY || !data) return;
+  try {
+    localStorage.setItem(DATA_CACHE_PREFIX + APP_KEY, JSON.stringify(data));
+  } catch (e) {}
+}
 // Форматирование YYYY-MM-DD в компактный вид "24 Ноя"
 function formatHumanDate(isoStr) {
   if (!isoStr || !String(isoStr).includes("-")) return isoStr || "";
@@ -36,7 +51,6 @@ function formatHumanDate(isoStr) {
   const m = Number(p.at(1)) - 1;
   return `${Number(p.at(2))} ${MONTHS_RU.at(m) || p.at(1)}`;
 }
-
 // Локальная дата сегодняшнего дня без сдвига часового пояса
 function getLocalToday() {
   const d = new Date();
@@ -45,7 +59,6 @@ function getLocalToday() {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
-
 // Динамическая загрузка HTML-шаблонов из папки views/ в index.html
 async function loadViews() {
   const parts = Array.of(
@@ -63,7 +76,6 @@ async function loadViews() {
     })
   );
 }
-
 // Проверка, не заполняет ли пользователь сейчас модальное окно или поле ввода
 function isUserBusy() {
   const openModal = document.querySelector(".modal-overlay:not(.hidden)");
@@ -74,7 +86,6 @@ function isUserBusy() {
   }
   return false;
 }
-
 // Короткое уведомление в верхней плашке #loader
 function showToast(text, ms = 2200) {
   const loader = document.getElementById("loader");
@@ -86,7 +97,6 @@ function showToast(text, ms = 2200) {
     loader.textContent = "Синхронизация...";
   }, ms);
 }
-
 // Фиксация стартовой метки сборки при запуске приложения (по заголовкам ETag / Last-Modified)
 async function initCodeVersionTag() {
   try {
@@ -100,7 +110,6 @@ async function initCodeVersionTag() {
     LAST_CODE_CHECK_TS = Date.now();
   } catch (e) {}
 }
-
 // Проверка обновления кода при взаимодействии пользователя (не чаще 1 раза в 4 минуты)
 async function checkAppCodeUpdate(force = false) {
   if (!INITIAL_PAGE_TAG || INITIAL_PAGE_TAG === "|") return;
@@ -123,8 +132,8 @@ async function checkAppCodeUpdate(force = false) {
     }
   } catch (e) {}
 }
-// Загрузка актуальных данных из Google Таблицы (с предварительной доотправкой офлайн-очереди)
-async function loadData(silent = false) {
+// Загрузка актуальных данных из Google Таблицы (с мгновенным показом кэша при старте и параллельной загрузкой views)
+async function loadData(silent = false, viewsPromise = null) {
   if (!APP_KEY) {
     APP_KEY = prompt("Введите ваш пароль доступа:");
     if (!APP_KEY) return;
@@ -142,23 +151,35 @@ async function loadData(silent = false) {
   }
 
   try {
-    await flushOutboxQueue(true);
+    const fetchPromise = (async () => {
+      await flushOutboxQueue(true);
+      const res = await fetch(
+        `${API_URL}?key=${encodeURIComponent(APP_KEY)}&t=${Date.now()}`
+      );
+      return await res.json();
+    })();
 
-    const res = await fetch(
-      `${API_URL}?key=${encodeURIComponent(APP_KEY)}&t=${Date.now()}`
-    );
-    const data = await res.json();
+    const [data] = await Promise.all([
+      fetchPromise,
+      viewsPromise || Promise.resolve(),
+    ]);
+
     if (data.error) {
       localStorage.removeItem("wash_key");
+      localStorage.removeItem(DATA_CACHE_PREFIX + APP_KEY);
       APP_KEY = "";
       alert(data.error);
       location.reload();
       return;
     }
+
+    const prevRev = CURRENT_REV;
     APP_DATA = data;
     CURRENT_REV = Number(data.rev) || CURRENT_REV;
+    saveCachedAppData(data);
     renderApp(data);
-    if (silent) {
+
+    if (silent && prevRev > 0 && CURRENT_REV > prevRev) {
       showToast("🔄 Данные обновлены");
     }
   } catch (err) {
@@ -172,7 +193,7 @@ async function loadData(silent = false) {
     }
   } finally {
     IS_SYNCING = false;
-    if (!silent && loader) {
+    if (loader) {
       loader.style.display = "none";
     }
   }
@@ -204,7 +225,6 @@ async function checkServerUpdates() {
     }
   } catch (e) {}
 }
-
 // Запуск периодической синхронизации и слушателя восстановления интернета (online)
 function startAutoSync() {
   if (SYNC_TIMER) clearInterval(SYNC_TIMER);
@@ -219,7 +239,6 @@ function startAutoSync() {
     }
   });
 }
-
 // Отправка одного пакета на сервер по сети
 async function sendRawPayload(payload) {
   const bodyObj = Object.assign({}, payload, { key: APP_KEY });
@@ -229,7 +248,6 @@ async function sendRawPayload(payload) {
   });
   return await res.json();
 }
-
 // Поочерёдная доотправка всех накопленных в localStorage действий при появлении сети
 async function flushOutboxQueue(quiet = false) {
   if (IS_FLUSHING_OUTBOX || !APP_KEY) return 0;
@@ -269,7 +287,6 @@ async function flushOutboxQueue(quiet = false) {
 
   return sentCount;
 }
-
 // Отправка изменений на сервер с предварительным сохранением в офлайн-очередь localStorage
 async function apiPost(payload) {
   const item = Object.assign({}, payload, {
@@ -320,7 +337,6 @@ async function apiPost(payload) {
     return false;
   }
 }
-
 // Смена пароля текущего пользователя
 async function changePassword() {
   const newPass = prompt("Введите новый пароль (минимум 3 символа):");
@@ -336,9 +352,9 @@ async function changePassword() {
     alert("Пароль успешно изменён!");
   }
 }
-
-// Выход из аккаунта и очистка сохранённого пароля
+// Выход из аккаунта и очистка сохранённого пароля и кэша
 function logout() {
+  if (APP_KEY) localStorage.removeItem(DATA_CACHE_PREFIX + APP_KEY);
   localStorage.removeItem("wash_key");
   location.reload();
 }
