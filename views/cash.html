@@ -3,11 +3,20 @@
   <!-- Главный экран кассы -->
   <div id="cash-main-view">
     <div class="u-row u-mb-md no-print" id="cash-add-box">
-      <button class="u-btn u-btn--green u-grow" onclick="openCashModal()">
-        ➕ Сбор с боксов
+      <button class="u-btn u-btn--green u-grow" onclick="openCashModal(false)">
+        ➕ Приход
       </button>
       <button class="u-btn u-btn--blue u-grow" onclick="openExpModal()">
-        🧾 Расход / Терминал
+        🧾 Расходы
+      </button>
+    </div>
+
+    <div class="u-mb-md no-print hidden" id="cash-bills-btn-wrap">
+      <button
+        class="u-btn u-btn--soft u-btn--full"
+        onclick="openCashModal(true)"
+      >
+        💵 Покупюрка
       </button>
     </div>
 

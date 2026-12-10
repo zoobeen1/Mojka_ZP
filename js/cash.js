@@ -1,3 +1,31 @@
+const BILLS_CACHE_KEY = "wash_last_bills_sheet";
+let IS_VIEWING_LAST_BILLS = false;
+
+// Чтение сохранённой покупюрной ведомости из localStorage
+function getSavedBillsSheet() {
+  try {
+    const raw = localStorage.getItem(BILLS_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Сохранение покупюрной ведомости в localStorage (живёт до создания нового прихода)
+function saveBillsSheet(sheetObj) {
+  try {
+    localStorage.setItem(BILLS_CACHE_KEY, JSON.stringify(sheetObj));
+  } catch (e) {}
+}
+
+// Обновление видимости кнопки "💵 Покупюрка" на главном экране кассы
+function updateBillsButtonVisibility() {
+  const wrap = document.getElementById("cash-bills-btn-wrap");
+  if (!wrap) return;
+  const saved = getSavedBillsSheet();
+  wrap.classList.toggle("hidden", !saved);
+}
+
 // Переключение между экранами раздела Касса (главная, список отправок, детализация отправки)
 function toggleCashSub(sub) {
   document
@@ -13,15 +41,25 @@ function toggleCashSub(sub) {
   if (sub === "dispatches") renderDispatchesList();
 }
 
-// Получение актуального норматива операционной кассы из настроек таблицы (по умолчанию 4500)
+// Получение актуального норматива операционной кассы из настроек таблицы (по умолчанию 0)
 function getCurrentCashBase() {
   return Number(APP_DATA?.cashBase) || 0;
 }
 
-// Открытие модального окна с таблицей покупюрного сбора по боксам (купюры считаются только на экране)
-function openCashModal() {
+// Открытие модального окна: fromSaved = false ("Приход"), true ("Покупюрка", сохранённый расклад)
+function openCashModal(fromSaved = false) {
   checkAppCodeUpdate();
-  document.getElementById("cash-date").value = getLocalToday();
+  const saved = fromSaved ? getSavedBillsSheet() : null;
+  IS_VIEWING_LAST_BILLS = Boolean(saved);
+
+  const titleEl = document.querySelector("#cash-modal .modal-title");
+  if (titleEl) {
+    titleEl.textContent = IS_VIEWING_LAST_BILLS
+      ? "Покупюрка (последний приход)"
+      : "Приход с боксов";
+  }
+
+  document.getElementById("cash-date").value = saved?.date || getLocalToday();
   const tbl = document.getElementById("cash-calc-table");
   let headHtml = `<thead><tr><th>Бокс</th>${DENOMS.map(
     (d) => `<th>${d}</th>`
@@ -29,7 +67,8 @@ function openCashModal() {
   CASH_BOXES.forEach((box, rIdx) => {
     headHtml += `<tr><td class="box-col">${box}</td>`;
     DENOMS.forEach((d, cIdx) => {
-      headHtml += `<td><input type="number" min="0" inputmode="numeric" class="calc-input" id="c-${rIdx}-${d}" data-r="${rIdx}" data-c="${cIdx}" oninput="recalcCashModal()" onkeydown="handleCashGridKey(event, ${rIdx}, ${cIdx})" onfocus="this.select()"></td>`;
+      const val = saved?.grid?.[rIdx]?.[d] || "";
+      headHtml += `<td><input type="number" min="0" inputmode="numeric" class="calc-input" id="c-${rIdx}-${d}" data-r="${rIdx}" data-c="${cIdx}" value="${val}" oninput="recalcCashModal()" onkeydown="handleCashGridKey(event, ${rIdx}, ${cIdx})" onfocus="this.select()"></td>`;
     });
     headHtml += `<td class="row-sum" id="rsum-${rIdx}">0</td></tr>`;
   });
@@ -40,8 +79,12 @@ function openCashModal() {
     (d) => `<td id="cbills-${d}">0</td>`
   ).join("")}<td id="ctotal-bills">0</td></tr></tbody>`;
   tbl.innerHTML = headHtml;
-  document.getElementById("cash-modal").classList.remove("hidden");
 
+  if (IS_VIEWING_LAST_BILLS) {
+    recalcCashModal();
+  }
+
+  document.getElementById("cash-modal").classList.remove("hidden");
   const firstInput = tbl.querySelector(".calc-input[data-r='0'][data-c='0']");
   if (firstInput) setTimeout(() => firstInput.focus(), 50);
 }
@@ -128,15 +171,19 @@ function recalcCashModal() {
   document.getElementById("ctotal-bills").textContent = grandBills;
 }
 
-// Отправка только итоговых сумм по 6 постам одной строкой в лист Сборы (без сохранения купюр)
+// Сохранение покупюрки в localStorage и отправка итогов по 6 постам в Google Таблицу
 async function submitCashModal() {
   const date = document.getElementById("cash-date").value;
+  const grid = [];
   const sums = CASH_BOXES.map((_, rIdx) => {
     let rowSum = 0;
+    const rowBills = {};
     DENOMS.forEach((d) => {
       const cnt = Number(document.getElementById(`c-${rIdx}-${d}`).value) || 0;
+      if (cnt > 0) rowBills[d] = cnt;
       rowSum += cnt * d;
     });
+    grid.push(rowBills);
     return rowSum;
   });
 
@@ -144,8 +191,18 @@ async function submitCashModal() {
   if (total <= 0)
     return alert("Введите количество купюр хотя бы для одного бокса");
 
+  saveBillsSheet({ date, grid, total });
+  updateBillsButtonVisibility();
+
+  const pendingCashList = (APP_DATA?.cash || []).filter((c) => c.pending);
+  const canUpdateExisting =
+    IS_VIEWING_LAST_BILLS &&
+    Boolean(APP_DATA?.perms?.edit_cash) &&
+    pendingCashList.length === 1;
+
   const payload = {
-    action: "add_cash",
+    action: canUpdateExisting ? "update_cash_row" : "add_cash",
+    row: canUpdateExisting ? pendingCashList.at(0).row : undefined,
     date,
     b1: sums.at(0) || 0,
     b2: sums.at(1) || 0,
@@ -160,7 +217,6 @@ async function submitCashModal() {
   await apiPost(payload);
   await loadData();
 }
-
 // Открытие модального окна для записи чека терминала или расхода из кассы
 function openExpModal() {
   checkAppCodeUpdate();
@@ -229,6 +285,7 @@ function recalcDispatchPreview() {
 // Отрисовка сводки выручки по боксам (с возможностью правки/удаления единственного непроведённого сбора)
 function renderCashStats() {
   if (!APP_DATA) return;
+  updateBillsButtonVisibility();
   const period = document.getElementById("cash-period").value;
   const cashBase = getCurrentCashBase();
   const baseTitle = document.getElementById("cash-base-title");
@@ -426,7 +483,6 @@ function renderCashStats() {
 
   document.getElementById("cash-flow-summary").innerHTML = flowHtml;
 }
-
 // Быстрая правка суммы конкретного бокса в единственном непроведённом сборе по клику на строку
 async function editPendingBox(row, field, label, curVal) {
   const input = prompt(`${label} — введите новую сумму (грн):`, String(curVal));
@@ -498,6 +554,7 @@ async function closeCashBatch() {
   });
   await loadData();
 }
+
 // Отрисовка списка всех проведённых отправок из листа Отправки
 function renderDispatchesList() {
   if (!APP_DATA) return;
