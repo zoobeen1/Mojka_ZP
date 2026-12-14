@@ -372,7 +372,7 @@ function renderDynamicWeekDetail() {
         <tfoot>
           <tr class="u-item--total">
             <td><b>Итого</b></td>
-            <td><b>${totalShifts} см.</b></td>
+            <td><b>${totalShifts} смен</b></td>
             <td><b>${totalEarned}</b></td>
             <td><b>${totalPaid}</b></td>
           </tr>
