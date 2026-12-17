@@ -196,7 +196,9 @@ function openShiftNotesModal(dateIso) {
       return `
         <div class="note-card">
           <div class="u-between u-mb-sm">
-            <span class="log-meta"><b>${n.target}</b> (${authorName})</span>
+            <span class="log-meta"><b>${
+              n.target
+            } ${authorName}</b> (${formatHumanDate(n.date)})</span>
             <span class="note-badge ${badgeClass}">${badgeText}</span>
           </div>
           <div class="note-text">${n.text}</div>
