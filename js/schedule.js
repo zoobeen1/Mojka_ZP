@@ -155,19 +155,24 @@ function initWeeklyScheduleReport() {
   sel.innerHTML = opts.join("");
   renderWeeklyScheduleReport();
 }
-// Поиск записей дежурного за конкретную дату смены (только статус "Инфо" по дате/автору создания или "Решено" по дате/автору решения)
-function getShiftMatchedNotes(dateIso, empName) {
+// Поиск записей дежурного за конкретную дату смены строго по ID сотрудника (с обратной совместимостью по имени)
+function getShiftMatchedNotes(dateIso, empId, empName) {
+  const targetId = String(empId || "").trim();
   const targetName = String(empName || "").trim();
-  if (!dateIso || !targetName || !APP_DATA?.notes) return [];
+  if (!dateIso || (!targetId && !targetName) || !APP_DATA?.notes) return [];
+
+  const isSameWorker = (val) => {
+    const v = String(val || "").trim();
+    if (!v) return false;
+    return v === targetId || (targetName && v === targetName);
+  };
 
   return APP_DATA.notes.filter((n) => {
     if (n.status === "Инфо") {
-      return n.date === dateIso && String(n.who).trim() === targetName;
+      return n.date === dateIso && isSameWorker(n.who);
     }
     if (n.status === "Решено") {
-      return (
-        n.resolvedDate === dateIso && String(n.resolvedBy).trim() === targetName
-      );
+      return n.resolvedDate === dateIso && isSameWorker(n.resolvedBy);
     }
     return false;
   });
@@ -176,12 +181,18 @@ function getShiftMatchedNotes(dateIso, empName) {
 // Открытие модального окна с записями дежурного за выбранную смену
 function openShiftNotesModal(dateIso, empId) {
   if (!APP_DATA) return;
+  const targetId = String(empId).trim();
   const emp = (APP_DATA.employees || []).find(
-    (e) => String(e.id).trim() === String(empId).trim()
+    (e) => String(e.id).trim() === targetId
   );
-  const empName = emp ? emp.name : String(empId).trim();
-  const matched = getShiftMatchedNotes(dateIso, empName);
+  const empName = emp ? emp.name : targetId;
+  const matched = getShiftMatchedNotes(dateIso, targetId, empName);
   if (!matched.length) return;
+
+  const empMap = {};
+  (APP_DATA.employees || []).forEach(
+    (e) => (empMap[String(e.id).trim()] = e.name)
+  );
 
   document.getElementById(
     "shift-notes-title"
@@ -191,6 +202,9 @@ function openShiftNotesModal(dateIso, empId) {
       const isDone = n.status === "Решено";
       const badgeClass = isDone ? "is-done" : "is-info";
       const badgeText = isDone ? "✅ Решено" : "ℹ️ Инфо";
+      const solverName = n.resolvedBy
+        ? empMap[n.resolvedBy] || n.resolvedBy
+        : "";
       return `
         <div class="note-card">
           <div class="u-between u-mb-sm">
@@ -198,22 +212,19 @@ function openShiftNotesModal(dateIso, empId) {
             <span class="note-badge ${badgeClass}">${badgeText}</span>
           </div>
           <div class="note-text">${n.text}</div>
-                    ${
-                      n.resolution
-                        ? `<div class="note-res">🛠️ ${
-                            n.resolvedDate || n.resolvedBy
-                              ? `${
-                                  n.resolvedDate
-                                    ? formatHumanDate(n.resolvedDate)
-                                    : ""
-                                }${n.resolvedDate && n.resolvedBy ? ", " : ""}${
-                                  n.resolvedBy ? `<b>${n.resolvedBy}</b>` : ""
-                                }: `
-                              : ""
-                          }${n.resolution}</div>`
-                        : ""
-                    }
-
+          ${
+            n.resolution
+              ? `<div class="note-res">🛠️ ${
+                  n.resolvedDate || solverName
+                    ? `${
+                        n.resolvedDate ? formatHumanDate(n.resolvedDate) : ""
+                      }${n.resolvedDate && solverName ? ", " : ""}${
+                        solverName ? `<b>${solverName}</b>` : ""
+                      }: `
+                    : ""
+                }${n.resolution}</div>`
+              : ""
+          }
         </div>
       `;
     })
@@ -294,7 +305,7 @@ function renderWeeklyScheduleReport() {
           : "⏳ План";
         const stColor = isDone ? "#15803d" : isOff ? "#dc2626" : "#64748b";
 
-        const matchedNotes = getShiftMatchedNotes(item.date, eName);
+        const matchedNotes = getShiftMatchedNotes(item.date, eid, eName);
         const dateHtml = matchedNotes.length
           ? `<span class="u-blue u-bold u-clickable" onclick="openShiftNotesModal('${item.date}', '${eid}')">${shortD}</span> (${dowName})`
           : `<b>${shortD}</b> (${dowName})`;

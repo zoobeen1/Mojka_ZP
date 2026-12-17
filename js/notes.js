@@ -9,11 +9,20 @@ function toggleNotesSub(sub) {
   if (sub === "archive") renderNotesArchive();
 }
 
-// Вспомогательная функция отрисовки одной карточки заметки
+// Вспомогательная функция отрисовки одной карточки заметки (с подстановкой фамилии сотрудника по empId)
 function buildNoteCardHtml(n, canClose) {
   const isDone = n.status === "Решено";
   const isInfo = n.status === "Инфо";
   const clickable = canClose && !isInfo;
+
+  const empMap = {};
+  (APP_DATA?.employees || []).forEach(
+    (e) => (empMap[String(e.id).trim()] = e.name)
+  );
+  const authorName = empMap[String(n.who || "").trim()] || n.who;
+  const solverName = n.resolvedBy
+    ? empMap[String(n.resolvedBy).trim()] || n.resolvedBy
+    : "";
 
   let badgeClass = "is-warn";
   let badgeText = "⚠️ Требует внимания";
@@ -32,24 +41,21 @@ function buildNoteCardHtml(n, canClose) {
       <div class="u-between u-mb-sm">
         <span class="log-meta">${formatHumanDate(n.date)} · <b>${
     n.target
-  }</b> (${n.who})</span>
+  }</b> (${authorName})</span>
         <span class="note-badge ${badgeClass}">${badgeText}</span>
       </div>
       <div class="note-text ${isDone ? "is-done" : ""}">${n.text}</div>
-            ${
-              n.resolution
-                ? `<div class="note-res">🛠️ ${
-                    n.resolvedDate || n.resolvedBy
-                      ? `${
-                          n.resolvedDate ? formatHumanDate(n.resolvedDate) : ""
-                        }${n.resolvedDate && n.resolvedBy ? ", " : ""}${
-                          n.resolvedBy ? `<b>${n.resolvedBy}</b>` : ""
-                        }: `
-                      : ""
-                  }${n.resolution}</div>`
+      ${
+        n.resolution
+          ? `<div class="note-res">🛠️ ${
+              n.resolvedDate || solverName
+                ? `${n.resolvedDate ? formatHumanDate(n.resolvedDate) : ""}${
+                    n.resolvedDate && solverName ? ", " : ""
+                  }${solverName ? `<b>${solverName}</b>` : ""}: `
                 : ""
-            }
-
+            }${n.resolution}</div>`
+          : ""
+      }
     </div>
   `;
 }
