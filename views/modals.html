@@ -94,3 +94,18 @@
     </div>
   </div>
 </div>
+<!-- Модальное окно просмотра записей дежурного за конкретную смену -->
+<div id="shift-notes-modal" class="modal-overlay hidden">
+  <div class="modal-window modal-compact">
+    <div class="modal-head">
+      <div class="modal-title" id="shift-notes-title">Записи за смену</div>
+      <button class="logout-btn modal-close" onclick="closeShiftNotesModal()">
+        ✕
+      </button>
+    </div>
+
+    <div class="modal-body modal-body-scroll">
+      <div id="shift-notes-list"></div>
+    </div>
+  </div>
+</div>

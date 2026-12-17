@@ -155,6 +155,65 @@ function initWeeklyScheduleReport() {
   sel.innerHTML = opts.join("");
   renderWeeklyScheduleReport();
 }
+// Поиск записей дежурного за конкретную дату смены (только статус "Инфо" по дате/автору создания или "Решено" по дате/автору решения)
+function getShiftMatchedNotes(dateIso, empName) {
+  const targetName = String(empName || "").trim();
+  if (!dateIso || !targetName || !APP_DATA?.notes) return [];
+
+  return APP_DATA.notes.filter((n) => {
+    if (n.status === "Инфо") {
+      return n.date === dateIso && String(n.who).trim() === targetName;
+    }
+    if (n.status === "Решено") {
+      return (
+        n.resolvedDate === dateIso && String(n.resolvedBy).trim() === targetName
+      );
+    }
+    return false;
+  });
+}
+
+// Открытие модального окна с записями дежурного за выбранную смену
+function openShiftNotesModal(dateIso, empId) {
+  if (!APP_DATA) return;
+  const emp = (APP_DATA.employees || []).find(
+    (e) => String(e.id).trim() === String(empId).trim()
+  );
+  const empName = emp ? emp.name : String(empId).trim();
+  const matched = getShiftMatchedNotes(dateIso, empName);
+  if (!matched.length) return;
+
+  document.getElementById(
+    "shift-notes-title"
+  ).textContent = `Работы: ${formatHumanDate(dateIso)} · ${empName}`;
+  document.getElementById("shift-notes-list").innerHTML = matched
+    .map((n) => {
+      const isDone = n.status === "Решено";
+      const badgeClass = isDone ? "is-done" : "is-info";
+      const badgeText = isDone ? "✅ Решено" : "ℹ️ Инфо";
+      return `
+        <div class="note-card">
+          <div class="u-between u-mb-sm">
+            <span class="log-meta"><b>${n.target}</b></span>
+            <span class="note-badge ${badgeClass}">${badgeText}</span>
+          </div>
+          <div class="note-text">${n.text}</div>
+          ${
+            n.resolution ? `<div class="note-res">🛠️ ${n.resolution}</div>` : ""
+          }
+        </div>
+      `;
+    })
+    .join("");
+
+  document.getElementById("shift-notes-modal").classList.remove("hidden");
+}
+
+// Закрытие модального окна записей за смену
+function closeShiftNotesModal() {
+  document.getElementById("shift-notes-modal").classList.add("hidden");
+}
+
 // Генерация печатного отчёта по неделям с кликабельными фамилиями сотрудников
 function renderWeeklyScheduleReport() {
   if (!APP_DATA || !APP_DATA.calendar) return;
@@ -222,9 +281,14 @@ function renderWeeklyScheduleReport() {
           : "⏳ План";
         const stColor = isDone ? "#15803d" : isOff ? "#dc2626" : "#64748b";
 
+        const matchedNotes = getShiftMatchedNotes(item.date, eName);
+        const dateHtml = matchedNotes.length
+          ? `<span class="u-blue u-bold u-clickable" onclick="openShiftNotesModal('${item.date}', '${eid}')">${shortD}</span> (${dowName})`
+          : `<b>${shortD}</b> (${dowName})`;
+
         return `
           <tr>
-            <td><b>${shortD}</b> (${dowName})</td>
+            <td>${dateHtml}</td>
             <td>
               <span class="u-blue u-bold u-clickable" onclick="openEmpWorkReport('${eid}', '${wIso}')">
                 ${eName}
