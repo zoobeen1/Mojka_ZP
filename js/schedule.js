@@ -198,9 +198,22 @@ function openShiftNotesModal(dateIso, empId) {
             <span class="note-badge ${badgeClass}">${badgeText}</span>
           </div>
           <div class="note-text">${n.text}</div>
-          ${
-            n.resolution ? `<div class="note-res">🛠️ ${n.resolution}</div>` : ""
-          }
+                    ${
+                      n.resolution
+                        ? `<div class="note-res">🛠️ ${
+                            n.resolvedDate || n.resolvedBy
+                              ? `${
+                                  n.resolvedDate
+                                    ? formatHumanDate(n.resolvedDate)
+                                    : ""
+                                }${n.resolvedDate && n.resolvedBy ? ", " : ""}${
+                                  n.resolvedBy ? `<b>${n.resolvedBy}</b>` : ""
+                                }: `
+                              : ""
+                          }${n.resolution}</div>`
+                        : ""
+                    }
+
         </div>
       `;
     })
