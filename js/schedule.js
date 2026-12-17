@@ -155,38 +155,25 @@ function initWeeklyScheduleReport() {
   sel.innerHTML = opts.join("");
   renderWeeklyScheduleReport();
 }
-// Поиск записей дежурного за конкретную дату смены строго по ID сотрудника (с обратной совместимостью по имени)
-function getShiftMatchedNotes(dateIso, empId, empName) {
-  const targetId = String(empId || "").trim();
-  const targetName = String(empName || "").trim();
-  if (!dateIso || (!targetId && !targetName) || !APP_DATA?.notes) return [];
-
-  const isSameWorker = (val) => {
-    const v = String(val || "").trim();
-    if (!v) return false;
-    return v === targetId || (targetName && v === targetName);
-  };
+// Поиск всех работ за конкретную дату (статус "Инфо" по дате создания или "Решено" по дате решения, независимо от дежурного)
+function getDateMatchedNotes(dateIso) {
+  if (!dateIso || !APP_DATA?.notes) return [];
 
   return APP_DATA.notes.filter((n) => {
     if (n.status === "Инфо") {
-      return n.date === dateIso && isSameWorker(n.who);
+      return n.date === dateIso;
     }
     if (n.status === "Решено") {
-      return n.resolvedDate === dateIso && isSameWorker(n.resolvedBy);
+      return n.resolvedDate === dateIso;
     }
     return false;
   });
 }
 
-// Открытие модального окна с записями дежурного за выбранную смену
-function openShiftNotesModal(dateIso, empId) {
+// Открытие модального окна со всеми выполненными работами и закрытыми задачами за выбранный день
+function openShiftNotesModal(dateIso) {
   if (!APP_DATA) return;
-  const targetId = String(empId).trim();
-  const emp = (APP_DATA.employees || []).find(
-    (e) => String(e.id).trim() === targetId
-  );
-  const empName = emp ? emp.name : targetId;
-  const matched = getShiftMatchedNotes(dateIso, targetId, empName);
+  const matched = getDateMatchedNotes(dateIso);
   if (!matched.length) return;
 
   const empMap = {};
@@ -196,19 +183,20 @@ function openShiftNotesModal(dateIso, empId) {
 
   document.getElementById(
     "shift-notes-title"
-  ).textContent = `Работы: ${formatHumanDate(dateIso)} · ${empName}`;
+  ).textContent = `Работы за ${formatHumanDate(dateIso)}`;
   document.getElementById("shift-notes-list").innerHTML = matched
     .map((n) => {
       const isDone = n.status === "Решено";
       const badgeClass = isDone ? "is-done" : "is-info";
       const badgeText = isDone ? "✅ Решено" : "ℹ️ Инфо";
+      const authorName = empMap[String(n.who || "").trim()] || n.who;
       const solverName = n.resolvedBy
-        ? empMap[n.resolvedBy] || n.resolvedBy
+        ? empMap[String(n.resolvedBy).trim()] || n.resolvedBy
         : "";
       return `
         <div class="note-card">
           <div class="u-between u-mb-sm">
-            <span class="log-meta"><b>${n.target}</b></span>
+            <span class="log-meta"><b>${n.target}</b> (${authorName})</span>
             <span class="note-badge ${badgeClass}">${badgeText}</span>
           </div>
           <div class="note-text">${n.text}</div>
@@ -238,7 +226,7 @@ function closeShiftNotesModal() {
   document.getElementById("shift-notes-modal").classList.add("hidden");
 }
 
-// Генерация печатного отчёта по неделям с кликабельными фамилиями сотрудников
+// Генерация печатного отчёта по неделям с кликабельными фамилиями сотрудников и датами работ
 function renderWeeklyScheduleReport() {
   if (!APP_DATA || !APP_DATA.calendar) return;
   const filterWeek = document.getElementById("sched-week-filter").value;
@@ -305,9 +293,9 @@ function renderWeeklyScheduleReport() {
           : "⏳ План";
         const stColor = isDone ? "#15803d" : isOff ? "#dc2626" : "#64748b";
 
-        const matchedNotes = getShiftMatchedNotes(item.date, eid, eName);
+        const matchedNotes = getDateMatchedNotes(item.date);
         const dateHtml = matchedNotes.length
-          ? `<span class="u-blue u-bold u-clickable" onclick="openShiftNotesModal('${item.date}', '${eid}')">${shortD}</span> (${dowName})`
+          ? `<span class="u-blue u-bold u-clickable" onclick="openShiftNotesModal('${item.date}')">${shortD}</span> (${dowName})`
           : `<b>${shortD}</b> (${dowName})`;
 
         return `
