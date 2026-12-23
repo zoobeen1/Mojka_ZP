@@ -37,7 +37,9 @@ function isWeekClosed(monIso) {
 
 // Преобразование ISO-даты ("2026-11-23") в короткий вид "23.11"
 function formatShortCellDate(isoStr) {
-  const parts = String(isoStr || "").trim().split("-");
+  const parts = String(isoStr || "")
+    .trim()
+    .split("-");
   if (parts.length === 3) {
     return `${String(Number(parts.at(2))).padStart(2, "0")}.${parts.at(1)}`;
   }
@@ -66,7 +68,12 @@ function computePaidShiftsMap(employees, calendar, payments) {
   (employees || []).forEach((emp) => {
     const eid = String(emp.id).trim();
     const rateQueue = (calendar || [])
-      .filter((c) => String(c.empId).trim() === eid && c.status === "Отработано" && Number(c.rate) > 0)
+      .filter(
+        (c) =>
+          String(c.empId).trim() === eid &&
+          c.status === "Отработано" &&
+          Number(c.rate) > 0
+      )
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((c) => Number(c.rate));
@@ -74,7 +81,9 @@ function computePaidShiftsMap(employees, calendar, payments) {
     const empPays = (payments || [])
       .filter((p) => String(p.empId).trim() === eid && p.date)
       .slice()
-      .sort((a, b) => a.date.localeCompare(b.date) || Number(a.row) - Number(b.row));
+      .sort(
+        (a, b) => a.date.localeCompare(b.date) || Number(a.row) - Number(b.row)
+      );
 
     let qIdx = 0;
     let partialRem = 0;
@@ -171,7 +180,9 @@ function buildDynamicWeeklyTable(employees, calendar, payments) {
   sortedWeeks.forEach((monIso) => {
     const shortMon = formatShortCellDate(monIso);
     const closed = isWeekClosed(monIso);
-    const dateClass = closed ? "u-blue u-bold u-clickable" : "u-muted u-bold u-clickable";
+    const dateClass = closed
+      ? "u-blue u-bold u-clickable"
+      : "u-muted u-bold u-clickable";
 
     (employees || []).forEach((emp) => {
       const row = weeksMap[monIso][String(emp.id).trim()];
@@ -284,7 +295,9 @@ function renderDynamicWeekDetail() {
   }
 
   const empMap = {};
-  (APP_DATA.employees || []).forEach((e) => (empMap[String(e.id).trim()] = e.name));
+  (APP_DATA.employees || []).forEach(
+    (e) => (empMap[String(e.id).trim()] = e.name)
+  );
 
   // Группируем события недели по ключу "YYYY-MM-DD|empId"
   const eventsMap = {};
@@ -292,7 +305,11 @@ function renderDynamicWeekDetail() {
     const key = `${dateStr}|${empId}`;
     if (!eventsMap[key]) {
       const p = dateStr.split("-");
-      const dObj = new Date(Number(p.at(0)), Number(p.at(1)) - 1, Number(p.at(2)));
+      const dObj = new Date(
+        Number(p.at(0)),
+        Number(p.at(1)) - 1,
+        Number(p.at(2))
+      );
       const dow = dObj.getDay() === 0 ? 7 : dObj.getDay();
       eventsMap[key] = {
         date: dateStr,
@@ -416,7 +433,9 @@ function initDynamicMonthly() {
   sel.innerHTML = sortedYm
     .map((ym) => {
       const p = ym.split("-");
-      const label = `${MONTHS_FULL.at(Number(p.at(1)) - 1) || p.at(1)} ${p.at(0)}`;
+      const label = `${MONTHS_FULL.at(Number(p.at(1)) - 1) || p.at(1)} ${p.at(
+        0
+      )}`;
       return `<option value="${ym}">${label}</option>`;
     })
     .join("");
@@ -496,6 +515,25 @@ function renderDynamicMonthly() {
     : '<div class="u-muted txt-sm">За этот месяц выплат не было</div>';
 }
 
+// Управление блокировкой поля суммы и кнопки "Выплатить" до осознанного выбора сотрудника
+function onPayEmpChange(autoFocusAmount = false) {
+  const empSelect = document.getElementById("pay-emp");
+  const amountInput = document.getElementById("pay-amount");
+  const submitBtn = document.querySelector("#payment-card button");
+  if (!empSelect || !amountInput || !submitBtn) return;
+
+  const hasEmp = Boolean(String(empSelect.value || "").trim());
+  amountInput.disabled = !hasEmp;
+  submitBtn.disabled = !hasEmp;
+  amountInput.style.opacity = hasEmp ? "1" : "0.55";
+  submitBtn.style.opacity = hasEmp ? "1" : "0.5";
+  submitBtn.style.cursor = hasEmp ? "pointer" : "not-allowed";
+
+  if (hasEmp && autoFocusAmount && !amountInput.value) {
+    amountInput.focus();
+  }
+}
+
 // Отрисовка живых долгов по зарплате, формы выплаты и таблицы Сводная выплат
 function renderSalary(data) {
   const { perms, employees, calendar, payments } = data;
@@ -533,18 +571,33 @@ function renderSalary(data) {
 
   if (perms.add_pay) {
     document.getElementById("payment-card").classList.remove("hidden");
-    document.getElementById("pay-emp").innerHTML = employees
-      .map((e) => `<option value="${e.id}">${e.name}</option>`)
-      .join("");
+    const paySelect = document.getElementById("pay-emp");
+    const prevSelected = String(paySelect.value || "").trim();
+
+    paySelect.onchange = () => onPayEmpChange(true);
+    paySelect.innerHTML =
+      `<option value="">— Выберите сотрудника —</option>` +
+      employees
+        .map(
+          (e) =>
+            `<option value="${e.id}" ${
+              String(e.id).trim() === prevSelected ? "selected" : ""
+            }>${e.name}</option>`
+        )
+        .join("");
+
+    onPayEmpChange(false);
   } else {
     document.getElementById("payment-card").classList.add("hidden");
   }
 }
 
-// Запись выплаты зарплаты с блокировкой кнопки от двойного нажатия и проверкой на дубль
+// Запись выплаты зарплаты с обязательным выбором получателя, блокировкой кнопки и проверкой на дубль
 async function addPayment() {
   const empSelect = document.getElementById("pay-emp");
-  const empId = empSelect.value;
+  const empId = String(empSelect.value || "").trim();
+  if (!empId) return alert("Сначала выберите сотрудника из списка");
+
   const empName = empSelect.options[empSelect.selectedIndex]?.text || empId;
   const date = document.getElementById("pay-date").value;
   const amount = Number(document.getElementById("pay-amount").value) || 0;
@@ -553,7 +606,7 @@ async function addPayment() {
 
   const hasDuplicate = (APP_DATA?.payments || []).some(
     (p) =>
-      String(p.empId).trim() === String(empId).trim() &&
+      String(p.empId).trim() === empId &&
       String(p.date).trim() === String(date).trim() &&
       Number(p.amount) === amount
   );
@@ -572,11 +625,14 @@ async function addPayment() {
   document.getElementById("loader").style.display = "block";
 
   try {
-    await apiPost({ action: "add_payment", empId, date, amount });
-    document.getElementById("pay-amount").value = "";
+    const ok = await apiPost({ action: "add_payment", empId, date, amount });
+    if (ok) {
+      document.getElementById("pay-amount").value = "";
+      empSelect.value = "";
+    }
     await loadData();
   } finally {
-    if (btn) btn.disabled = false;
+    onPayEmpChange(false);
     document.getElementById("loader").style.display = "none";
   }
 }
