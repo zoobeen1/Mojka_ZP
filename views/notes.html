@@ -5,7 +5,12 @@
     <div class="panel" id="note-add-box">
       <h3 class="u-title u-mb-md">Новая заметка</h3>
       <input type="date" id="note-date" class="u-input u-mb-md" />
-      <select id="note-target" class="u-input u-mb-md">
+      <select
+        id="note-target"
+        class="u-input u-mb-md"
+        onchange="onNoteFormChange(true)"
+      >
+        <option value="">— Выберите объект (пост) —</option>
         <option value="Общее">Общее (мойка)</option>
         <option value="Бокс 1">Бокс 1</option>
         <option value="Бокс 2">Бокс 2</option>
@@ -15,7 +20,12 @@
         <option value="Пылесос">Пилосос</option>
         <option value="Терминал / Касса">Терминал / Касса</option>
       </select>
-      <select id="note-type" class="u-input u-mb-md">
+      <select
+        id="note-type"
+        class="u-input u-mb-md"
+        onchange="onNoteFormChange(true)"
+      >
+        <option value="">— Выберите тип записи —</option>
         <option value="warn">⚠ Требует внимания (поломка / задача)</option>
         <option value="info">ℹ Инфо / проделанная работа</option>
       </select>
@@ -24,8 +34,13 @@
         id="note-text"
         class="u-input u-mb-md"
         placeholder="Опишите проблему или выполненную работу..."
+        disabled
       />
-      <button class="u-btn u-btn--blue u-btn--full" onclick="addNote()">
+      <button
+        class="u-btn u-btn--blue u-btn--full"
+        onclick="addNote()"
+        disabled
+      >
         Записать в журнал
       </button>
     </div>

@@ -60,6 +60,29 @@ function buildNoteCardHtml(n, canClose) {
   `;
 }
 
+// Управление блокировкой поля текста и кнопки "Записать в журнал" до выбора объекта и типа записи
+function onNoteFormChange(autoFocusText = false) {
+  const targetSel = document.getElementById("note-target");
+  const typeSel = document.getElementById("note-type");
+  const textInput = document.getElementById("note-text");
+  const submitBtn = document.querySelector("#note-add-box button");
+  if (!targetSel || !typeSel || !textInput || !submitBtn) return;
+
+  const isReady =
+    Boolean(String(targetSel.value || "").trim()) &&
+    Boolean(String(typeSel.value || "").trim());
+
+  textInput.disabled = !isReady;
+  submitBtn.disabled = !isReady;
+  textInput.style.opacity = isReady ? "1" : "0.55";
+  submitBtn.style.opacity = isReady ? "1" : "0.5";
+  submitBtn.style.cursor = isReady ? "pointer" : "not-allowed";
+
+  if (isReady && autoFocusText && !textInput.value) {
+    textInput.focus();
+  }
+}
+
 // Отрисовка главного экрана заметок: показываем все нерешённые проблемы + до 5 последних записей
 function renderNotes() {
   if (!APP_DATA) return;
@@ -67,7 +90,10 @@ function renderNotes() {
   const canClose = Boolean(APP_DATA.perms.close_notes);
 
   const addBox = document.getElementById("note-add-box");
-  if (addBox) addBox.classList.toggle("hidden", !canAdd);
+  if (addBox) {
+    addBox.classList.toggle("hidden", !canAdd);
+    if (canAdd) onNoteFormChange(false);
+  }
 
   const allNotes = (APP_DATA.notes || []).slice().reverse();
   const activeIssues = allNotes.filter((n) => n.status === "Активно");
@@ -89,6 +115,42 @@ function renderNotes() {
     !document.getElementById("notes-archive-view").classList.contains("hidden")
   ) {
     renderNotesArchive();
+  }
+}
+// Добавление новой заметки в Google Таблицу с обязательным выбором объекта и типа записи и сбросом после отправки
+async function addNote() {
+  const date = document.getElementById("note-date").value;
+  const targetSel = document.getElementById("note-target");
+  const typeSel = document.getElementById("note-type");
+  const target = String(targetSel.value || "").trim();
+  const noteType = String(typeSel.value || "").trim();
+  const text = document.getElementById("note-text").value.trim();
+
+  if (!target) return alert("Сначала выберите объект (пост)");
+  if (!noteType) return alert("Сначала выберите тип записи");
+  if (!text) return alert("Введите текст заметки");
+
+  const btn = document.querySelector("#note-add-box button");
+  if (btn) btn.disabled = true;
+  document.getElementById("loader").style.display = "block";
+
+  try {
+    const ok = await apiPost({
+      action: "add_note",
+      date,
+      target,
+      noteType,
+      text,
+    });
+    if (ok) {
+      document.getElementById("note-text").value = "";
+      targetSel.value = "";
+      typeSel.value = "";
+    }
+    await loadData();
+  } finally {
+    onNoteFormChange(false);
+    document.getElementById("loader").style.display = "none";
   }
 }
 
@@ -123,29 +185,6 @@ function renderNotesArchive() {
 function clearNotesDateFilter() {
   document.getElementById("filter-note-date").value = "";
   renderNotesArchive();
-}
-
-// Добавление новой заметки (требующей внимания или информационной) в Google Таблицу
-async function addNote() {
-  const date = document.getElementById("note-date").value;
-  const target = document.getElementById("note-target").value;
-  const noteType = document.getElementById("note-type").value;
-  const text = document.getElementById("note-text").value.trim();
-
-  if (!text) return alert("Введите текст заметки");
-
-  const btn = document.querySelector("#note-add-box button");
-  if (btn) btn.disabled = true;
-  document.getElementById("loader").style.display = "block";
-
-  try {
-    await apiPost({ action: "add_note", date, target, noteType, text });
-    document.getElementById("note-text").value = "";
-    await loadData();
-  } finally {
-    if (btn) btn.disabled = false;
-    document.getElementById("loader").style.display = "none";
-  }
 }
 
 // Закрытие активной проблемы с обязательным указанием того, что было сделано
